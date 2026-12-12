@@ -887,6 +887,12 @@ func (a *App) IsWindowMaximised() bool {
 	return a.host.IsMaximized()
 }
 
+// UpdateWindowShape re-applies the window shape after a size change. Shells
+// without a shaped window ignore it.
+func (a *App) UpdateWindowShape() {
+	a.host.RefreshWindowShape()
+}
+
 func (a *App) IsDirectory(path string) bool {
 	fi, err := os.Stat(path)
 	return err == nil && fi.IsDir()

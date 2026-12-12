@@ -1,0 +1,331 @@
+package bridge
+
+import (
+	"encoding/json"
+	"fmt"
+	"runtime/debug"
+	"sync"
+
+	"photoslicer/engine/imageio"
+	"photoslicer/engine/pipeline"
+	"photoslicer/internal/app"
+)
+
+// Callbacks is implemented by the Android shell. Every method is called from a
+// Go goroutine, so the implementation has to hand work to the UI thread itself.
+type Callbacks interface {
+	// Emit runs a script in the page.
+	Emit(js string)
+	PickFolder() string
+	PickFile(kind string) string
+	// SaveFile asks for a destination and writes data there. It returns a
+	// displayable path, or "" when the user cancelled.
+	SaveFile(suggestedName string, data []byte) string
+	ClipboardText() string
+	OpenPath(path string)
+	OpenURL(url string)
+}
+
+// mobileConfig carries the device tier the shell measured at startup.
+type mobileConfig struct {
+	MaxStitchPixels int64 `json:"max_stitch_pixels"`
+	AVIFBudget      int64 `json:"avif_budget"`
+	WorkerCeiling   int   `json:"worker_ceiling"`
+	MemoryLimitMB   int   `json:"memory_limit_mb"`
+}
+
+const (
+	defaultMaxStitchPixels = 80_000_000
+	defaultAVIFBudget      = 2_000_000
+	defaultWorkerCeiling   = 4
+)
+
+var (
+	mu      sync.Mutex
+	current *bridgeState
+)
+
+type bridgeState struct {
+	app *app.App
+	cb  Callbacks
+}
+
+// Start creates the shared app controller for the process. The shell calls it
+// once, after the web view exists, and keeps the returned value alive through
+// this package.
+func Start(callbacks Callbacks, dataDir string, defaultOutputDir string, configJSON string) {
+	config := mobileConfig{
+		MaxStitchPixels: defaultMaxStitchPixels,
+		AVIFBudget:      defaultAVIFBudget,
+		WorkerCeiling:   defaultWorkerCeiling,
+	}
+	if configJSON != "" {
+		_ = json.Unmarshal([]byte(configJSON), &config)
+	}
+	if config.MaxStitchPixels <= 0 {
+		config.MaxStitchPixels = defaultMaxStitchPixels
+	}
+	if config.AVIFBudget <= 0 {
+		config.AVIFBudget = defaultAVIFBudget
+	}
+	if config.WorkerCeiling <= 0 {
+		config.WorkerCeiling = defaultWorkerCeiling
+	}
+
+	imageio.SetAVIFPixelBudget(config.AVIFBudget)
+	pipeline.SetWorkerCeiling(config.WorkerCeiling)
+	if config.MemoryLimitMB > 0 {
+		debug.SetMemoryLimit(int64(config.MemoryLimitMB) << 20)
+	}
+
+	host := &mobileHost{
+		cb:      callbacks,
+		dataDir: dataDir,
+		output:  defaultOutputDir,
+	}
+	a := app.NewApp(host)
+
+	mu.Lock()
+	current = &bridgeState{app: a, cb: callbacks}
+	mu.Unlock()
+
+	a.Boot()
+}
+
+// Boot announces the version to the page. The shell calls it after the page
+// has loaded, matching the desktop startup order.
+func Boot() {
+	state := get()
+	if state != nil {
+		state.app.Boot()
+	}
+}
+
+// AppReady mirrors the desktop hook the frontend calls when the DOM is ready.
+func AppReady() {
+	state := get()
+	if state != nil {
+		state.app.AppReady()
+	}
+}
+
+// Call dispatches a frontend request. argsJSON is a JSON array of arguments,
+// because gomobile cannot bind maps or variadic calls. The reply is always a
+// JSON object: {"ok":true,"result":...} or {"ok":false,"error":"..."}.
+func Call(method string, argsJSON string) string {
+	state := get()
+	if state == nil {
+		return errorReply("the app is not started")
+	}
+
+	var args []json.RawMessage
+	if argsJSON != "" {
+		if err := json.Unmarshal([]byte(argsJSON), &args); err != nil {
+			return errorReply("invalid arguments: " + err.Error())
+		}
+	}
+
+	result, err := state.call(method, args)
+	if err != nil {
+		return errorReply(err.Error())
+	}
+	if result == nil {
+		return `{"ok":true}`
+	}
+	encoded, err := json.Marshal(result)
+	if err != nil {
+		return errorReply(err.Error())
+	}
+	return fmt.Sprintf(`{"ok":true,"result":%s}`, encoded)
+}
+
+func get() *bridgeState {
+	mu.Lock()
+	defer mu.Unlock()
+	return current
+}
+
+func errorReply(message string) string {
+	encoded, _ := json.Marshal(message)
+	return fmt.Sprintf(`{"ok":false,"error":%s}`, encoded)
+}
+
+func (s *bridgeState) call(method string, args []json.RawMessage) (interface{}, error) {
+	a := s.app
+	switch method {
+	case "app_ready":
+		a.AppReady()
+	case "select_folder":
+		return a.SelectFolder(), nil
+	case "select_input_file":
+		return a.SelectInputFile(), nil
+	case "select_watermark_file":
+		return a.SelectWatermarkFile(), nil
+	case "select_banner_file":
+		return a.SelectBannerFile(), nil
+	case "export_presets":
+		jsonText, err := stringArg(args, 0)
+		if err != nil {
+			return nil, err
+		}
+		name, err := stringArg(args, 1)
+		if err != nil {
+			return nil, err
+		}
+		return a.ExportPresets(jsonText, name), nil
+	case "import_presets":
+		return a.ImportPresets(), nil
+	case "save_settings":
+		settings, err := objectArg(args, 0)
+		if err != nil {
+			return nil, err
+		}
+		a.SaveSettings(settings)
+	case "pause_processing":
+		a.PauseProcessing()
+	case "resume_processing":
+		a.ResumeProcessing()
+	case "stop_processing":
+		a.StopProcessing()
+	case "open_file_explorer":
+		path, err := stringArg(args, 0)
+		if err != nil {
+			return nil, err
+		}
+		a.OpenFileExplorer(path)
+	case "start":
+		params, err := objectArg(args, 0)
+		if err != nil {
+			return nil, err
+		}
+		a.Start(params)
+	case "enqueue_job":
+		params, err := objectArg(args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return a.EnqueueJob(params), nil
+	case "get_queue":
+		return a.GetQueue(), nil
+	case "start_queue":
+		a.StartQueue()
+	case "remove_queue_job":
+		id, err := stringArg(args, 0)
+		if err != nil {
+			return nil, err
+		}
+		a.RemoveQueueJob(id)
+	case "move_queue_job":
+		id, err := stringArg(args, 0)
+		if err != nil {
+			return nil, err
+		}
+		direction, err := intArg(args, 1)
+		if err != nil {
+			return nil, err
+		}
+		a.MoveQueueJob(id, direction)
+	case "retry_queue_job":
+		id, err := stringArg(args, 0)
+		if err != nil {
+			return nil, err
+		}
+		a.RetryQueueJob(id)
+	case "clear_finished_jobs":
+		a.ClearFinishedJobs()
+	case "minimize_window":
+		a.MinimizeWindow()
+	case "toggle_maximise_window":
+		a.ToggleMaximiseWindow()
+	case "is_window_maximised":
+		return a.IsWindowMaximised(), nil
+	case "update_window_shape":
+		a.UpdateWindowShape()
+	case "show_window":
+		a.ShowWindow()
+	case "close_window":
+		a.CloseWindow()
+	case "get_clipboard_text":
+		return a.GetClipboardText(), nil
+	case "is_directory", "isDirectory":
+		path, err := stringArg(args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return a.IsDirectory(path), nil
+	case "folder_name", "folderName":
+		path, err := stringArg(args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return a.FolderName(path), nil
+	case "inspect_directory":
+		path, err := stringArg(args, 0)
+		if err != nil {
+			return nil, err
+		}
+		return a.InspectDirectory(path), nil
+	case "get_app_version":
+		return a.GetAppVersion(), nil
+	case "auto_detect_enhance_engine":
+		return a.AutoDetectEnhanceEngine(), nil
+	case "get_gpu_info":
+		return a.GetGPUInfo(), nil
+	case "check_for_update":
+		return a.CheckForUpdate()
+	case "open_url":
+		url, err := stringArg(args, 0)
+		if err != nil {
+			return nil, err
+		}
+		a.OpenURL(url)
+	default:
+		return nil, fmt.Errorf("unknown method %q", method)
+	}
+	return nil, nil
+}
+
+// UpdateWindowShape is a no-op on a phone; the method exists so the frontend
+// can call the same bridge key as on desktop.
+func UpdateWindowShape() {
+	state := get()
+	if state != nil {
+		state.app.UpdateWindowShape()
+	}
+}
+
+func stringArg(args []json.RawMessage, index int) (string, error) {
+	if index >= len(args) {
+		return "", fmt.Errorf("missing argument %d", index)
+	}
+	var value string
+	if err := json.Unmarshal(args[index], &value); err != nil {
+		return "", fmt.Errorf("argument %d must be a string", index)
+	}
+	return value, nil
+}
+
+func intArg(args []json.RawMessage, index int) (int, error) {
+	if index >= len(args) {
+		return 0, fmt.Errorf("missing argument %d", index)
+	}
+	var value int
+	if err := json.Unmarshal(args[index], &value); err != nil {
+		return 0, fmt.Errorf("argument %d must be a number", index)
+	}
+	return value, nil
+}
+
+func objectArg(args []json.RawMessage, index int) (map[string]interface{}, error) {
+	if index >= len(args) {
+		return nil, fmt.Errorf("missing argument %d", index)
+	}
+	var value map[string]interface{}
+	if err := json.Unmarshal(args[index], &value); err != nil {
+		return nil, fmt.Errorf("argument %d must be an object", index)
+	}
+	if value == nil {
+		value = make(map[string]interface{})
+	}
+	return value, nil
+}
