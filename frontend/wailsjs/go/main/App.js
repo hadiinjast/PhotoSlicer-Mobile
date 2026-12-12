@@ -10,6 +10,10 @@ export function AutoDetectEnhanceEngine() {
   return window['go']['main']['App']['AutoDetectEnhanceEngine']();
 }
 
+export function Boot() {
+  return window['go']['main']['App']['Boot']();
+}
+
 export function CheckForUpdate() {
   return window['go']['main']['App']['CheckForUpdate']();
 }

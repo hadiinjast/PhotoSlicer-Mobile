@@ -6,6 +6,8 @@ export function AppReady():Promise<void>;
 
 export function AutoDetectEnhanceEngine():Promise<Record<string, any>>;
 
+export function Boot():Promise<void>;
+
 export function CheckForUpdate():Promise<updater.UpdateInfo>;
 
 export function ClearFinishedJobs():Promise<void>;

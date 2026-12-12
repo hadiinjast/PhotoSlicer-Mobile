@@ -1,16 +1,15 @@
-package main
+package app
 
 import (
 	"archive/zip"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 )
 
 func TestInspectDirectory(t *testing.T) {
-	app := NewApp()
+	app := NewApp(nil)
 
 	// 1. Not found
 	res := app.InspectDirectory("non_existent_folder_xyz_123")
@@ -85,7 +84,7 @@ func TestInspectDirectory(t *testing.T) {
 }
 
 func TestSaveSettingsToDiskAtomic(t *testing.T) {
-	app := NewApp()
+	app := NewApp(nil)
 	tempFile := filepath.Join(t.TempDir(), "settings.json")
 	app.settingsPathOverride = tempFile
 
@@ -104,7 +103,7 @@ func TestSaveSettingsToDiskAtomic(t *testing.T) {
 }
 
 func TestOpenFileExplorer(t *testing.T) {
-	app := NewApp()
+	app := NewApp(nil)
 	// Should return early safely with empty or non-existent path
 	app.OpenFileExplorer("")
 	app.OpenFileExplorer("non_existent_path_xyz")
@@ -112,7 +111,7 @@ func TestOpenFileExplorer(t *testing.T) {
 
 func TestAutoRecoverMissingSettingsFileFromBak(t *testing.T) {
 	tempDir := t.TempDir()
-	app := NewApp()
+	app := NewApp(nil)
 	settingsFile := filepath.Join(tempDir, "settings.json")
 	bakFile := settingsFile + ".bak"
 	app.settingsPathOverride = settingsFile
@@ -149,7 +148,7 @@ func TestAutoRecoverMissingSettingsFileFromBak(t *testing.T) {
 
 func TestAutoRecoverCorruptedJSONFromBak(t *testing.T) {
 	tempDir := t.TempDir()
-	app := NewApp()
+	app := NewApp(nil)
 	settingsFile := filepath.Join(tempDir, "settings.json")
 	bakFile := settingsFile + ".bak"
 	app.settingsPathOverride = settingsFile
@@ -182,7 +181,7 @@ func TestAutoRecoverCorruptedJSONFromBak(t *testing.T) {
 
 func TestAutoRecoverEmptyPresetsFromBak(t *testing.T) {
 	tempDir := t.TempDir()
-	app := NewApp()
+	app := NewApp(nil)
 	settingsFile := filepath.Join(tempDir, "settings.json")
 	bakFile := settingsFile + ".bak"
 	app.settingsPathOverride = settingsFile
@@ -226,7 +225,7 @@ func TestAutoRecoverEmptyPresetsFromBak(t *testing.T) {
 
 func TestDoNotOverwriteValidBakWithEmptyPresets(t *testing.T) {
 	tempDir := t.TempDir()
-	app := NewApp()
+	app := NewApp(nil)
 	settingsFile := filepath.Join(tempDir, "settings.json")
 	bakFile := settingsFile + ".bak"
 	app.settingsPathOverride = settingsFile
@@ -259,7 +258,7 @@ func TestDoNotOverwriteValidBakWithEmptyPresets(t *testing.T) {
 }
 
 func TestGPUAutoDetectionAndIsolation(t *testing.T) {
-	app := NewApp()
+	app := NewApp(nil)
 	tempFile := filepath.Join(t.TempDir(), "settings.json")
 	app.settingsPathOverride = tempFile
 
@@ -290,7 +289,7 @@ func TestGPUAutoDetectionAndIsolation(t *testing.T) {
 }
 
 func TestDefaultSettingsDynamicEnhanceEngine(t *testing.T) {
-	app := NewApp()
+	app := NewApp(nil)
 	defaults := app.defaultSettings()
 	engine, ok := defaults["enhance_engine"].(string)
 	if !ok || (engine != "realesrgan" && engine != "fast") {
@@ -299,7 +298,7 @@ func TestDefaultSettingsDynamicEnhanceEngine(t *testing.T) {
 }
 
 func TestCheckForUpdate(t *testing.T) {
-	app := NewApp()
+	app := NewApp(nil)
 	// Test CheckForUpdate does not panic or crash
 	info, err := app.CheckForUpdate()
 	if err != nil {
@@ -313,13 +312,13 @@ func TestCheckForUpdate(t *testing.T) {
 }
 
 func TestOpenURL(t *testing.T) {
-	app := NewApp()
+	app := NewApp(nil)
 	// Verify OpenURL with empty string or non-nil context doesn't panic
 	app.OpenURL("")
 }
 
 func TestSettingsScriptRevealsTheWindowOnlyAfterApplyingThem(t *testing.T) {
-	app := NewApp()
+	app := NewApp(nil)
 	var scripts []string
 	app.jsSink = func(js string) { scripts = append(scripts, js) }
 
@@ -344,20 +343,8 @@ func TestSettingsScriptRevealsTheWindowOnlyAfterApplyingThem(t *testing.T) {
 	}
 }
 
-func TestShowWindowOnlyRevealsOnce(t *testing.T) {
-	app := NewApp() // no window context: nothing to show, and nothing may panic
-	app.ShowWindow()
-	app.showWindowOnce()
-	if atomic.LoadInt32(&app.windowShown) != 0 {
-		t.Fatal("without a window the reveal must not be marked as done")
-	}
-
-	app.windowShown = 1
-	app.ShowWindow() // already revealed: must be a no-op
-}
-
 func TestChangeProgressDrivesTheProgressBarAndTheQueue(t *testing.T) {
-	app := NewApp()
+	app := NewApp(nil)
 	var scripts []string
 	app.jsSink = func(js string) { scripts = append(scripts, js) }
 
@@ -379,7 +366,7 @@ func TestChangeProgressDrivesTheProgressBarAndTheQueue(t *testing.T) {
 }
 
 func TestBannerSettingsValidation(t *testing.T) {
-	app := NewApp()
+	app := NewApp(nil)
 	app.settingsPathOverride = filepath.Join(t.TempDir(), "settings.json")
 	app.jsSink = func(string) {}
 

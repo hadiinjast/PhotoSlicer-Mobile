@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"fmt"
@@ -18,7 +18,7 @@ import (
 // newQueueTestApp returns an App whose settings and queue live in a temp dir.
 func newQueueTestApp(t *testing.T) *App {
 	t.Helper()
-	app := NewApp()
+	app := NewApp(nil)
 	app.settingsPathOverride = filepath.Join(t.TempDir(), "settings.json")
 	return app
 }
@@ -119,7 +119,7 @@ func TestEnqueueJobSnapshotsSettingsAndPersists(t *testing.T) {
 	}
 
 	// A fresh App pointed at the same settings dir must find the job again.
-	restarted := NewApp()
+	restarted := NewApp(nil)
 	restarted.settingsPathOverride = app.settingsPathOverride
 	reloaded := restarted.getJobs().Snapshot()
 	if len(reloaded) != 1 || reloaded[0].ID != job.ID || reloaded[0].Params["width"] != float64(800) {

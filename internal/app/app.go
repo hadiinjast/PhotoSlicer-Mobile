@@ -1,8 +1,7 @@
-package main
+package app
 
 import (
 	"archive/zip"
-	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -20,9 +19,6 @@ import (
 	"photoslicer/engine/queue"
 	"photoslicer/engine/sorting"
 	"photoslicer/engine/updater"
-
-	"github.com/atotto/clipboard"
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 var translations = map[string]map[string]string{
@@ -151,7 +147,7 @@ func calculateEta(startTime time.Time, currentPercent float64) string {
 }
 
 type App struct {
-	ctx                  context.Context
+	host                 Host
 	settingsMu           sync.Mutex
 	settings             map[string]interface{}
 	settingsPathOverride string
@@ -161,8 +157,6 @@ type App struct {
 	startTime            time.Time
 	lastOutput           string
 	jsSink               func(js string) // tests capture the scripts sent to the page here
-	windowShown          int32           // set once the window has been revealed
-	windowCloaked        int32           // set when DWM cloaking pre-renders the window off-screen
 	jobsMu               sync.Mutex
 	jobs                 *queue.Queue
 	queueActive          int32
@@ -234,50 +228,23 @@ func (a *App) setStartTime(t time.Time) {
 	a.startTime = t
 }
 
-func NewApp() *App {
+func NewApp(host Host) *App {
+	if host == nil {
+		host = noopHost{}
+	}
 	return &App{
+		host:     host,
 		settings: make(map[string]interface{}),
 	}
 }
 
-func (a *App) startup(ctx context.Context) {
-	a.ctx = ctx
-	a.fitWindowToScreen(ctx)
-	a.UpdateWindowShape()
-	// On Windows, cloak the window via DWM and mark it WS_VISIBLE so WebView2
-	// composites the initial frame off-screen instead of flashing black on show.
-	if cloakWindowForPreRender() {
-		atomic.StoreInt32(&a.windowCloaked, 1)
-	}
-	// The window stays hidden/cloaked until the frontend has applied the saved
-	// settings and WebView2 has committed its first GPU frame (see ShowWindow).
-	// Reveal it regardless if that never happens.
-	time.AfterFunc(startupShowDeadline, func() { a.revealWindow(false) })
-	wailsRuntime.WindowExecJS(ctx, fmt.Sprintf("window.__APP_VERSION__ = '%s'; if (typeof applyAppVersion === 'function') applyAppVersion('%s');", constants.Version, constants.Version))
+// Boot announces the application version to the page. The platform shell calls
+// it once the web view exists, before the frontend asks for settings.
+func (a *App) Boot() {
+	a.execJS(fmt.Sprintf("window.__APP_VERSION__ = '%s'; if (typeof applyAppVersion === 'function') applyAppVersion('%s');", constants.Version, constants.Version))
 	// File drops are registered by the frontend (setupDragAndDrop in script.js):
 	// Wails only resolves dropped file paths on Windows once the JS runtime's
 	// OnFileDrop has installed its drag listeners, which Go's OnFileDrop does not.
-}
-
-// startupShowDeadline is how long the hidden window may wait for the frontend
-// before it is shown anyway.
-const startupShowDeadline = 5 * time.Second
-
-// fitWindowToScreen resizes the window for the monitor it is on. The window is
-// created hidden (see main.go), so this never shows as a jump.
-func (a *App) fitWindowToScreen(ctx context.Context) {
-	screens, _ := wailsRuntime.ScreenGetAll(ctx)
-	screen, ok := pickScreen(screens)
-	if !ok {
-		return
-	}
-	layout := windowLayoutFor(screen.Size.Width, screen.Size.Height)
-	if layout == baseWindowLayout {
-		return
-	}
-	wailsRuntime.WindowSetMinSize(ctx, layout.MinWidth, layout.MinHeight)
-	wailsRuntime.WindowSetSize(ctx, layout.Width, layout.Height)
-	wailsRuntime.WindowCenter(ctx)
 }
 
 // GetAppVersion returns the current application version string.
@@ -504,9 +471,7 @@ func (a *App) execJS(js string) {
 		a.jsSink(js)
 		return
 	}
-	if a.ctx != nil {
-		wailsRuntime.WindowExecJS(a.ctx, js)
-	}
+	a.host.ExecJS(js)
 }
 
 func (a *App) changeProgress(percent float64) {
@@ -590,7 +555,7 @@ func (a *App) clearSourceDirectory() {
 
 // AppReady is called when the frontend DOM and Wails runtime are ready.
 func (a *App) AppReady() {
-	a.UpdateWindowShape()
+	a.host.RefreshWindowShape()
 	a.execJS(fmt.Sprintf(`if (typeof applyAppVersion === 'function') applyAppVersion('%s');`, constants.Version))
 	settings := a.loadSettings()
 	lang, _ := settings["language"].(string)
@@ -598,7 +563,7 @@ func (a *App) AppReady() {
 		lang = "fa"
 	}
 
-	wailsRuntime.WindowSetTitle(a.ctx, getMsg("app_window_title", lang))
+	a.host.SetTitle(getMsg("app_window_title", lang))
 	a.changeStatusText(getMsg("ready", lang))
 	a.applySettingsToDOM(settings)
 	a.pushQueue()
@@ -656,10 +621,7 @@ func (a *App) applySettingsToDOM(settings map[string]interface{}) {
 	presetsJSON := marshalJSONAscii(settings["presets"])
 	defaultPresetJSON := marshalJSONAscii(settings["default_preset"])
 
-	revealFallbackMs := 120
-	if atomic.LoadInt32(&a.windowCloaked) == 1 {
-		revealFallbackMs = 300
-	}
+	revealFallbackMs := int(a.host.RevealDelay() / time.Millisecond)
 
 	js := fmt.Sprintf(`
 		(function() {
@@ -762,88 +724,31 @@ func (a *App) applySettingsToDOM(settings map[string]interface{}) {
 }
 
 func (a *App) SelectFolder() string {
-	res, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
-		Title: "Select Folder",
-	})
-	if err != nil {
-		return ""
-	}
-	return res
+	return a.host.PickFolder()
 }
 
 func (a *App) SelectWatermarkFile() string {
-	res, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
-		Title: "Select Watermark PNG",
-		Filters: []wailsRuntime.FileFilter{
-			{DisplayName: "PNG Image (*.png)", Pattern: "*.png"},
-			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
-		},
-	})
-	if err != nil {
-		return ""
-	}
-	return res
+	return a.host.PickFile(FileWatermark)
 }
 
 func (a *App) SelectBannerFile() string {
-	res, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
-		Title: "Select Banner Image",
-		Filters: []wailsRuntime.FileFilter{
-			{DisplayName: "Images (*.png;*.jpg;*.jpeg;*.webp;*.avif;*.psd)", Pattern: "*.png;*.jpg;*.jpeg;*.jfif;*.webp;*.avif;*.psd"},
-			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
-		},
-	})
-	if err != nil {
-		return ""
-	}
-	return res
+	return a.host.PickFile(FileBanner)
 }
 
 func (a *App) SelectInputFile() string {
-	res, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
-		Title: "Select PDF / ZIP / CBZ",
-		Filters: []wailsRuntime.FileFilter{
-			{DisplayName: "PDF / ZIP / CBZ", Pattern: "*.pdf;*.zip;*.cbz"},
-		},
-	})
-	if err != nil {
-		return ""
-	}
-	return res
+	return a.host.PickFile(FileInput)
 }
 
 func (a *App) ExportPresets(jsonText string, suggestedFilename string) string {
 	if suggestedFilename == "" {
 		suggestedFilename = "photoslicer-presets.json"
 	}
-	res, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
-		Title:           "Export Presets",
-		DefaultFilename: suggestedFilename,
-		Filters: []wailsRuntime.FileFilter{
-			{DisplayName: "JSON File (*.json)", Pattern: "*.json"},
-		},
-	})
-	if err != nil || res == "" {
-		return ""
-	}
-	if !strings.HasSuffix(strings.ToLower(res), ".json") {
-		res += ".json"
-	}
-	if err := os.WriteFile(res, []byte(jsonText), 0644); err != nil {
-		return ""
-	}
-	return res
+	return a.host.SaveFile(SavePreset, suggestedFilename, []byte(jsonText))
 }
 
 func (a *App) ImportPresets() string {
-	res, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
-		Title: "Import Presets",
-		Filters: []wailsRuntime.FileFilter{
-			{DisplayName: "JSON File (*.json)", Pattern: "*.json"},
-			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
-		},
-	})
-	if err != nil || res == "" {
+	res := a.host.PickFile(FilePreset)
+	if res == "" {
 		return ""
 	}
 	data, err := os.ReadFile(res)
@@ -856,7 +761,7 @@ func (a *App) ImportPresets() string {
 func (a *App) SaveSettings(settings map[string]interface{}) {
 	a.saveSettingsToDisk(settings)
 	if lang, ok := settings["language"].(string); ok && lang != "" {
-		wailsRuntime.WindowSetTitle(a.ctx, getMsg("app_window_title", lang))
+		a.host.SetTitle(getMsg("app_window_title", lang))
 	}
 }
 
@@ -935,20 +840,15 @@ func (a *App) OpenFileExplorer(path string) {
 		return
 	}
 	cleanPath := filepath.Clean(path)
-	fi, err := os.Stat(cleanPath)
-	if err != nil {
+	if _, err := os.Stat(cleanPath); err != nil {
 		return
 	}
 
-	openExplorerPlatform(cleanPath, fi.IsDir())
+	a.host.OpenPath(cleanPath)
 }
 
 func (a *App) GetClipboardText() string {
-	text, err := clipboard.ReadAll()
-	if err != nil {
-		return ""
-	}
-	return text
+	return a.host.ClipboardText()
 }
 
 // CheckForUpdate queries GitHub for any newer release version.
@@ -958,73 +858,33 @@ func (a *App) CheckForUpdate() (*updater.UpdateInfo, error) {
 
 // OpenURL opens the given URL in the system default browser.
 func (a *App) OpenURL(url string) {
-	if url != "" && a.ctx != nil {
-		wailsRuntime.BrowserOpenURL(a.ctx, url)
+	if url != "" {
+		a.host.OpenURL(url)
 	}
 }
 
 func (a *App) MinimizeWindow() {
-	wailsRuntime.WindowMinimise(a.ctx)
+	a.host.Minimize()
 }
 
 func (a *App) CloseWindow() {
-	wailsRuntime.Quit(a.ctx)
+	a.host.Close()
 }
 
 // ToggleMaximiseWindow maximises the window, or restores it if it already is.
 func (a *App) ToggleMaximiseWindow() {
-	// On Windows this goes straight to the window API and first drops the
-	// rounded shape, which would otherwise keep clipping a maximised window to
-	// its old size. Elsewhere the Wails call does the job.
-	if !toggleMaximise() {
-		wailsRuntime.WindowToggleMaximise(a.ctx)
-	}
-	// The new size settles a moment later; give the window its shape for it.
-	go func() {
-		time.Sleep(250 * time.Millisecond)
-		a.UpdateWindowShape()
-	}()
+	a.host.ToggleMaximize()
 }
 
 // ShowWindow reveals the window. The frontend calls it once the saved theme,
 // language and layout are in place, so the user never sees them change.
 func (a *App) ShowWindow() {
-	a.showWindowOnce()
-}
-
-// showWindowOnce reveals the window the first time it is called. Later calls do
-// nothing, so the startup deadline cannot pull a window the user has already
-// minimised back onto the screen.
-func (a *App) showWindowOnce() {
-	a.revealWindow(true)
-}
-
-func (a *App) revealWindow(waitPaint bool) {
-	if a.ctx != nil && atomic.CompareAndSwapInt32(&a.windowShown, 0, 1) {
-		cloaked := atomic.LoadInt32(&a.windowCloaked) == 1
-		if cloaked {
-			if waitPaint {
-				waitForWindowPaint(2000 * time.Millisecond)
-			}
-			// Restore taskbar button style while still cloaked, show via Wails,
-			// wait for the warm surface to re-present (~30-60ms), then uncloak.
-			restoreTaskbarStyleWhileCloaked()
-			a.UpdateWindowShape()
-			wailsRuntime.WindowShow(a.ctx)
-			if waitPaint {
-				waitForWindowPaint(400 * time.Millisecond)
-			}
-			uncloakWindow()
-			return
-		}
-		a.UpdateWindowShape()
-		wailsRuntime.WindowShow(a.ctx)
-	}
+	a.host.ShowWindow(true)
 }
 
 // IsWindowMaximised reports whether the window is currently maximised.
 func (a *App) IsWindowMaximised() bool {
-	return wailsRuntime.WindowIsMaximised(a.ctx)
+	return a.host.IsMaximized()
 }
 
 func (a *App) IsDirectory(path string) bool {

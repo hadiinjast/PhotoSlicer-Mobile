@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"os"
@@ -9,7 +9,7 @@ import (
 func TestNullSettingsRecovery(t *testing.T) {
 	for _, backup := range []bool{false, true} {
 		t.Run(map[bool]string{false: "defaults", true: "backup"}[backup], func(t *testing.T) {
-			a := NewApp()
+			a := NewApp(nil)
 			a.settingsPathOverride = filepath.Join(t.TempDir(), "settings.json")
 			if err := os.WriteFile(a.settingsPathOverride, []byte("null"), 0600); err != nil {
 				t.Fatal(err)
@@ -31,7 +31,7 @@ func TestNullSettingsRecovery(t *testing.T) {
 }
 
 func TestSettingsSnapshotIsolation(t *testing.T) {
-	a := NewApp()
+	a := NewApp(nil)
 	a.settingsPathOverride = filepath.Join(t.TempDir(), "settings.json")
 	input := map[string]interface{}{"language": "en", "presets": []interface{}{map[string]interface{}{"name": "اصل", "values": map[string]interface{}{"width": float64(800)}}}}
 	a.saveSettingsToDisk(input)

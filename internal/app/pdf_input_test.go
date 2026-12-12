@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"bytes"
@@ -38,7 +38,7 @@ func createAppPDF(t *testing.T, path string) {
 }
 
 func TestInspectPDFAndBatchPDF(t *testing.T) {
-	a := NewApp()
+	a := NewApp(nil)
 	a.settingsPathOverride = filepath.Join(t.TempDir(), "settings.json")
 	root := t.TempDir()
 	path := filepath.Join(root, "فصل ۱.PDF")
@@ -70,7 +70,7 @@ func TestInspectPDFAndBatchPDF(t *testing.T) {
 func TestStartPDFDirectAndBatch(t *testing.T) {
 	for _, batch := range []bool{false, true} {
 		t.Run(map[bool]string{false: "direct", true: "batch"}[batch], func(t *testing.T) {
-			a := NewApp()
+			a := NewApp(nil)
 			a.settingsPathOverride = filepath.Join(t.TempDir(), "settings.json")
 			settings := []byte(`{"language":"en","presets":[{"name":"پریست اصلی","values":{"width":777}}],"watermark_margin":19}`)
 			if err := os.WriteFile(a.settingsPathOverride, settings, 0600); err != nil {
