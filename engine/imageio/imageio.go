@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"photoslicer/engine/constants"
 
@@ -315,12 +316,12 @@ func opaqueNRGBAToRGBA(src *image.NRGBA) *image.RGBA {
 //     core count and by a budget of in-flight pixels so tall frames cannot
 //     exhaust RAM.
 const (
-	// avifPixelBudget caps the pixels being encoded at once. A WASM encode
-	// peaks at roughly 150 bytes of RAM per pixel (RGBA copy, YUV planes,
-	// encoder frame buffers, WASM heap growth), so this keeps concurrent AVIF
-	// work around 1.8 GB: several short slices run together, while a default
-	// 800x16000 slice runs alone.
-	avifPixelBudget = 12_000_000
+	// defaultAVIFPixelBudget caps the pixels being encoded at once. A WASM
+	// encode peaks at roughly 150 bytes of RAM per pixel (RGBA copy, YUV
+	// planes, encoder frame buffers, WASM heap growth), so this keeps
+	// concurrent AVIF work around 1.8 GB: several short slices run together,
+	// while a default 800x16000 slice runs alone.
+	defaultAVIFPixelBudget = 12_000_000
 
 	// avifSpeedDefault is libaom's cpu-used. Measured on 800px-wide comic
 	// pages, speed 8 is ~5x faster than speed 6 at the same file size and
@@ -338,14 +339,28 @@ var (
 	avifLimiterOnce sync.Once
 	avifLimiter     *pixelLimiter
 	avifWarmOnce    sync.Once
+	avifPixelBudget atomic.Int64
 )
+
+// SetAVIFPixelBudget lowers how many pixels may be encoded at once. Call it
+// during startup, before the first AVIF encode; the mobile build uses it to
+// keep the WASM encoder inside a phone's memory budget.
+func SetAVIFPixelBudget(pixels int64) {
+	if pixels > 0 {
+		avifPixelBudget.Store(pixels)
+	}
+}
 
 func getAVIFLimiter() *pixelLimiter {
 	avifLimiterOnce.Do(func() {
+		budget := avifPixelBudget.Load()
+		if budget <= 0 {
+			budget = defaultAVIFPixelBudget
+		}
 		if avif.Dynamic() == nil {
-			avifLimiter = newPixelLimiter(avifPixelBudget, 1)
+			avifLimiter = newPixelLimiter(budget, 1)
 		} else {
-			avifLimiter = newPixelLimiter(avifPixelBudget, runtime.GOMAXPROCS(0))
+			avifLimiter = newPixelLimiter(budget, runtime.GOMAXPROCS(0))
 		}
 	})
 	return avifLimiter

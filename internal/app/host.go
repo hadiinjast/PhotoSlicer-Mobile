@@ -1,6 +1,9 @@
 package app
 
-import "time"
+import (
+	"os"
+	"time"
+)
 
 // FileKind selects the picker a Host opens. The desktop build maps each kind
 // to a Wails dialog with its own filters; the mobile build maps it to the
@@ -55,6 +58,11 @@ type Host interface {
 	OpenPath(path string)
 
 	OpenURL(url string)
+
+	// DataDir holds settings.json and queue.json.
+	DataDir() string
+	// DefaultOutputDir is where results go when no save location is set.
+	DefaultOutputDir() string
 }
 
 // noopHost keeps App usable without a platform shell, as in the engine tests.
@@ -75,3 +83,5 @@ func (noopHost) PickFile(FileKind) string                 { return "" }
 func (noopHost) SaveFile(FileKind, string, []byte) string { return "" }
 func (noopHost) OpenPath(string)                          {}
 func (noopHost) OpenURL(string)                           {}
+func (noopHost) DataDir() string                          { return os.TempDir() }
+func (noopHost) DefaultOutputDir() string                 { return "./Results" }

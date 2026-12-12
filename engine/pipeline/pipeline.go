@@ -105,7 +105,9 @@ type PipelineOptions struct {
 	IntroBannerPath       string
 	OutroBannerPath       string
 	BannerMode            string // "separate" (default) or "stitch"
-	Controller            *Controller
+	// MaxPixels caps the stitched canvas; 0 uses the default limit.
+	MaxPixels  int64
+	Controller *Controller
 }
 
 func ProcessBatchNoStitch(images []string, savePath string, opts PipelineOptions) (result string, err error) {
@@ -454,7 +456,7 @@ func MergerImages(inputFolder string, opts PipelineOptions) (string, error) {
 		separateOutro = ""
 	}
 
-	result, err := imageio.GetConcatVOptimized(stitchImages, stitchWidth, stitchCustomWidth, opts.MaxWorkers)
+	result, err := imageio.GetConcatVOptimizedWithLimit(stitchImages, stitchWidth, stitchCustomWidth, opts.MaxWorkers, opts.MaxPixels)
 	if err != nil || result == nil {
 		return "", fmt.Errorf("failed to stitch images: %w", err)
 	}
@@ -510,6 +512,16 @@ func MergerImages(inputFolder string, opts PipelineOptions) (string, error) {
 	return slicing.Slicer(result, slicerOpts)
 }
 
+// workerCeiling caps tunedWorkerCount when a platform asks for it. Zero keeps
+// the desktop behaviour.
+var workerCeiling atomic.Int32
+
+// SetWorkerCeiling caps the number of image workers the pipeline may tune up
+// to. Call it during startup; 0 removes the cap.
+func SetWorkerCeiling(n int) {
+	workerCeiling.Store(int32(n))
+}
+
 // tunedWorkerCount compensates for the resize library's own per-image
 // parallelism. Four outer workers underutilize this class of CPU because the
 // work queue can drain while each resize is switching between its internal
@@ -519,14 +531,19 @@ func tunedWorkerCount(configured int) int {
 	if configured <= 0 {
 		configured = 4
 	}
+	result := configured
 	if configured == 4 {
 		procs := runtime.GOMAXPROCS(0)
 		if procs >= 8 {
 			if procs > 12 {
-				return 12
+				result = 12
+			} else {
+				result = procs
 			}
-			return procs
 		}
 	}
-	return configured
+	if ceiling := int(workerCeiling.Load()); ceiling > 0 && result > ceiling {
+		result = ceiling
+	}
+	return result
 }

@@ -22,11 +22,21 @@ type resizeTask struct {
 	yOffset int
 }
 
+// DefaultStitchPixelLimit is the largest stitched canvas, in pixels, that is
+// loaded into memory at once. A 300-megapixel RGBA canvas needs about 1.2 GB.
+const DefaultStitchPixelLimit = 300_000_000
+
 // GetConcatVOptimized stitches images vertically into a single tall canvas.
 // 1. Concurrently inspects dimensions.
 // 2. Concurrently decodes and resizes images in worker goroutines.
 // 3. Pastes normalized buffers into their precomputed, non-overlapping slots.
 func GetConcatVOptimized(imagePaths []string, newWidth int, isCustomWidth bool, maxWorkers int) (*image.RGBA, error) {
+	return GetConcatVOptimizedWithLimit(imagePaths, newWidth, isCustomWidth, maxWorkers, DefaultStitchPixelLimit)
+}
+
+// GetConcatVOptimizedWithLimit is GetConcatVOptimized with a caller-supplied
+// canvas budget. The mobile build lowers it to fit a phone's memory.
+func GetConcatVOptimizedWithLimit(imagePaths []string, newWidth int, isCustomWidth bool, maxWorkers int, maxPixels int64) (*image.RGBA, error) {
 	if len(imagePaths) == 0 {
 		return nil, fmt.Errorf("no images provided for stitching")
 	}
@@ -109,7 +119,10 @@ func GetConcatVOptimized(imagePaths []string, newWidth int, isCustomWidth bool, 
 	}
 
 	totalPixels := int64(targetWidth) * int64(totalHeight)
-	if totalPixels > 300_000_000 {
+	if maxPixels <= 0 {
+		maxPixels = DefaultStitchPixelLimit
+	}
+	if totalPixels > maxPixels {
 		return nil, fmt.Errorf("stitched image exceeds memory limit (%d pixels, height %dpx); please use No-Stitch mode or reduce width", totalPixels, totalHeight)
 	}
 

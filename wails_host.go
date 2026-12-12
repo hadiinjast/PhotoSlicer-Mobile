@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"photoslicer/engine/constants"
 	"photoslicer/internal/app"
 
 	"github.com/atotto/clipboard"
@@ -217,4 +218,12 @@ func (h *wailsHost) OpenURL(url string) {
 	if h.ctx != nil {
 		wailsRuntime.BrowserOpenURL(h.ctx, url)
 	}
+}
+
+func (h *wailsHost) DataDir() string {
+	return constants.GetSettingsDir()
+}
+
+func (h *wailsHost) DefaultOutputDir() string {
+	return "./Results"
 }

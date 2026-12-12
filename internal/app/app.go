@@ -167,7 +167,7 @@ func (a *App) getSettingsFilePath() string {
 	if a.settingsPathOverride != "" {
 		return a.settingsPathOverride
 	}
-	return constants.GetSettingsFile()
+	return filepath.Join(a.host.DataDir(), "settings.json")
 }
 
 func (a *App) getSettingsBakFilePath() string {
@@ -1121,7 +1121,7 @@ func (a *App) runJob(params map[string]interface{}, inQueue bool) queue.Result {
 	// Output base directory
 	saveLocation, _ := params["save_location"].(string)
 	saveLocation = strings.TrimSpace(saveLocation)
-	outputBase := "./Results"
+	outputBase := a.host.DefaultOutputDir()
 	if saveLocation != "" {
 		outputBase = saveLocation
 	}
