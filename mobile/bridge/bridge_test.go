@@ -259,3 +259,20 @@ func TestCallRejectsUnknownMethodsAndBadArguments(t *testing.T) {
 		}
 	}
 }
+
+func TestAnswerTurnsAPanicIntoAnErrorReply(t *testing.T) {
+	// A call that reaches a nil controller panics inside the method, which is
+	// what an unexpected engine fault looks like from the page's side.
+	reply := (&bridgeState{}).answer("app_ready", "")
+
+	var envelope struct {
+		OK    bool   `json:"ok"`
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(reply), &envelope); err != nil {
+		t.Fatalf("reply is not JSON: %v", err)
+	}
+	if envelope.OK || envelope.Error == "" {
+		t.Fatalf("expected an error reply, got %s", reply)
+	}
+}

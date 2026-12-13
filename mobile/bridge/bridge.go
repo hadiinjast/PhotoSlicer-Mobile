@@ -134,7 +134,20 @@ func Call(token string, method string, argsJSON string) {
 	if state == nil {
 		return
 	}
-	emitReply(state.cb, token, state.dispatch(method, argsJSON))
+	emitReply(state.cb, token, state.answer(method, argsJSON))
+}
+
+// answer runs one call and turns a panic into an error reply. A panic that
+// escapes a bound method takes the whole process with it, and the page is the
+// one sending the arguments, so it has to be the one that hears about a bad
+// one.
+func (s *bridgeState) answer(method string, argsJSON string) (reply string) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			reply = errorReply(fmt.Sprint(recovered))
+		}
+	}()
+	return s.dispatch(method, argsJSON)
 }
 
 // Busy reports whether a job or a queue run is in progress. The shell watches
@@ -327,15 +340,6 @@ func (s *bridgeState) call(method string, args []json.RawMessage) (interface{}, 
 		return nil, fmt.Errorf("unknown method %q", method)
 	}
 	return nil, nil
-}
-
-// UpdateWindowShape is a no-op on a phone; the method exists so the frontend
-// can call the same bridge key as on desktop.
-func UpdateWindowShape() {
-	state := get()
-	if state != nil {
-		state.app.UpdateWindowShape()
-	}
 }
 
 func stringArg(args []json.RawMessage, index int) (string, error) {
