@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="window_background">#02030A</color>
+    <color name="browser_background">#080B14</color>
+    <color name="browser_surface">#101622</color>
+    <color name="browser_text">#F5F8FC</color>
+    <color name="browser_text_dim">#8D98AD</color>
+    <color name="browser_accent">#0EA5E9</color>
+</resources>

@@ -5,3 +5,5 @@
 *.nsi linguist-detectable=false
 *.nsh linguist-detectable=false
 frontend/wailsjs/** text eol=lf
+mobile/android/gradlew text eol=lf
+mobile/android/gradle/wrapper/gradle-wrapper.properties text eol=lf

@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">PhotoSlicer</string>
+    <string name="job_channel_name">Processing</string>
+    <string name="job_channel_description">Keeps long slicing jobs alive while the app is in the background.</string>
+    <string name="job_notification_title">PhotoSlicer is working</string>
+    <string name="job_notification_text">Processing images…</string>
+    <string name="storage_permission_title">Folder access</string>
+    <string name="storage_permission_message">PhotoSlicer needs access to all files to read your image folders and write the results next to them.</string>
+    <string name="storage_permission_action">Open settings</string>
+    <string name="storage_permission_cancel">Not now</string>
+    <string name="browser_up">Up one level</string>
+    <string name="browser_file_name">File name</string>
+    <string name="browser_save">Save</string>
+    <string name="browser_use_folder">Use this folder</string>
+    <string name="browser_folder">Folder</string>
+</resources>

@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">PhotoSlicer</string>
+    <string name="job_channel_name">پردازش</string>
+    <string name="job_channel_description">کارهای طولانی برش را وقتی برنامه در پس‌زمینه است زنده نگه می‌دارد.</string>
+    <string name="job_notification_title">PhotoSlicer در حال کار است</string>
+    <string name="job_notification_text">در حال پردازش تصاویر…</string>
+    <string name="storage_permission_title">دسترسی به پوشه‌ها</string>
+    <string name="storage_permission_message">برای خواندن پوشه‌های تصویر و نوشتن نتیجه‌ها کنار آن‌ها، PhotoSlicer به دسترسی به همه فایل‌ها نیاز دارد.</string>
+    <string name="storage_permission_action">باز کردن تنظیمات</string>
+    <string name="storage_permission_cancel">فعلاً نه</string>
+    <string name="browser_up">یک سطح بالاتر</string>
+    <string name="browser_file_name">نام فایل</string>
+    <string name="browser_save">ذخیره</string>
+    <string name="browser_use_folder">انتخاب این پوشه</string>
+    <string name="browser_folder">پوشه</string>
+</resources>
