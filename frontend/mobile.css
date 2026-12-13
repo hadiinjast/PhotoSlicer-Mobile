@@ -13,6 +13,7 @@ html[data-platform="mobile"] {
 html[data-platform="mobile"] body {
     display: block;
     height: auto;
+    min-height: 100vh;
     min-height: 100dvh;
     overflow-x: hidden;
     overflow-y: auto;
@@ -40,6 +41,7 @@ html[data-platform="mobile"] .window-frame {
 html[data-platform="mobile"] #main-viewport {
     width: 100%;
     height: auto;
+    min-height: calc(100vh - var(--titlebar-h) - var(--safe-top) - var(--safe-bottom));
     min-height: calc(100dvh - var(--titlebar-h) - var(--safe-top) - var(--safe-bottom));
     padding: 0 calc(10px + var(--safe-right)) 12px calc(10px + var(--safe-left));
     box-sizing: border-box;
@@ -58,15 +60,9 @@ html[data-platform="mobile"] .container {
     gap: 14px;
 }
 
-html[data-platform="mobile"] body[data-tab="settings"] .container,
-html[data-platform="mobile"] body[data-tab="queue"] .container,
-html[data-platform="mobile"] body[data-tab="aboutUs"] .container {
-    overflow: visible;
-}
-
-html[data-platform="mobile"] body[data-tab="settings"] .tab-content.active,
-html[data-platform="mobile"] body[data-tab="queue"] .tab-content.active,
-html[data-platform="mobile"] body[data-tab="aboutUs"] .tab-content.active {
+/* Desktop scrolls the inside of the active tab; a phone scrolls the page, so
+   every tab grows with its content instead of clipping it. */
+html[data-platform="mobile"] .tab-content.active {
     overflow: visible;
     flex: none;
     min-height: 0;
@@ -86,7 +82,10 @@ html[data-platform="mobile"] .tabs {
     position: sticky;
     top: calc(var(--titlebar-h) + var(--safe-top));
     z-index: 30;
-    background-color: rgba(9, 11, 18, 0.92);
+    /* The tab row rests on the glass panel; once it sticks it has to hide the
+       content passing under it, so it takes the page background. */
+    background: var(--bg-deep);
+    border-radius: 0;
 }
 
 html[data-platform="mobile"] .win-btn,
@@ -105,7 +104,11 @@ html[data-platform="mobile"] .control-card {
         inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
+/* The glows and the grid are painted for a fixed 520x810 window. On a page
+   that scrolls they would sit in one spot, and they cost a full-screen layer
+   on hardware that has to keep a slicing job fed. */
 html[data-platform="mobile"] .container::after,
+html[data-platform="mobile"] .grid-overlay,
 html[data-platform="mobile"] .bg-orb {
     display: none;
 }
@@ -119,6 +122,7 @@ html[data-platform="mobile"] .titlebar::before {
 html[data-platform="mobile"] .modal {
     width: calc(100vw - 28px);
     max-width: 420px;
+    max-height: 86vh;
     max-height: 86dvh;
     overflow-y: auto;
 }
