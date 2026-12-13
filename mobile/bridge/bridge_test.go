@@ -86,13 +86,30 @@ func (f *fakeCallbacks) DefaultOutputDir() string {
 func startTestApp(t *testing.T, cb *fakeCallbacks) string {
 	t.Helper()
 	dataDir := t.TempDir()
-	Start(cb, dataDir, "")
+	previousTemp := os.Getenv("TMPDIR")
+	Start(cb, dataDir, filepath.Join(dataDir, "cache"), "")
 	t.Cleanup(func() {
 		mu.Lock()
 		current = nil
 		mu.Unlock()
+		_ = os.Setenv("TMPDIR", previousTemp)
 	})
 	return dataDir
+}
+
+func TestStartPointsTempAtTheCacheDirectory(t *testing.T) {
+	cb := newFakeCallbacks()
+	dataDir := startTestApp(t, cb)
+
+	if got, want := os.Getenv("TMPDIR"), filepath.Join(dataDir, "cache"); got != want {
+		t.Fatalf("TMPDIR = %q, want %q", got, want)
+	}
+	// The engine extracts PDF and archive input through os.MkdirTemp.
+	dir, err := os.MkdirTemp("", "photoslicer_extract_")
+	if err != nil {
+		t.Fatalf("temp dir: %v", err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
 }
 
 // call runs a request the way the shell does and returns the reply envelope.

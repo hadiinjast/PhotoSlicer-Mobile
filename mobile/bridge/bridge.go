@@ -3,6 +3,7 @@ package bridge
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"runtime/debug"
 	"sync"
 
@@ -56,7 +57,11 @@ type bridgeState struct {
 // Start creates the shared app controller for the process. The shell calls it
 // once, after the web view exists, and keeps the returned value alive through
 // this package.
-func Start(callbacks Callbacks, dataDir string, configJSON string) {
+//
+// cacheDir becomes the process temp directory. Archive and PDF input is
+// extracted with os.MkdirTemp, which asks the OS for a temp directory, and on
+// Android that answer is /tmp, which no app can write to.
+func Start(callbacks Callbacks, dataDir string, cacheDir string, configJSON string) {
 	config := mobileConfig{
 		MaxStitchPixels: defaultMaxStitchPixels,
 		AVIFBudget:      defaultAVIFBudget,
@@ -73,6 +78,10 @@ func Start(callbacks Callbacks, dataDir string, configJSON string) {
 	}
 	if config.WorkerCeiling <= 0 {
 		config.WorkerCeiling = defaultWorkerCeiling
+	}
+	if cacheDir != "" {
+		_ = os.MkdirAll(cacheDir, 0o755)
+		_ = os.Setenv("TMPDIR", cacheDir)
 	}
 
 	imageio.SetAVIFPixelBudget(config.AVIFBudget)
