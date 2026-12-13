@@ -85,7 +85,8 @@ path is required.
 picks Real-ESRGAN only when Vulkan compute is available and half the device RAM
 reaches the 1800 MB threshold. Every other device keeps the CPU enhancer. The
 upscaler needs a Vulkan driver with a compute queue, which the emulator's
-SwiftShader driver does not provide.
+SwiftShader driver does not provide. On Android the tile size comes from the
+driver's heap budget rather than the desktop's fixed 400 px.
 
 To rebuild the binaries, configure Real-ESRGAN-ncnn-vulkan with the NDK 27
 toolchain for `android-26`, `-DNCNN_VULKAN=ON`,

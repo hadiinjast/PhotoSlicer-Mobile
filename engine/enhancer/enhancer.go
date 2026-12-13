@@ -463,7 +463,13 @@ func RunRealEsrganAI(
 	if modelsDir == "" {
 		modelsDir = filepath.Join(filepath.Dir(exePath), "models")
 	}
-	args := []string{"-i", stageIn, "-o", stageOut, "-n", modelName, "-s", "2", "-t", "400", "-f", "jpg"}
+	args := []string{"-i", stageIn, "-o", stageOut, "-n", modelName, "-s", "2", "-f", "jpg"}
+	// NCNN sizes its own tiles from the Vulkan heap budget when no size is
+	// given, which keeps phones from asking for more memory than the driver
+	// offers. The desktop keeps its fixed 400 px tiles.
+	if runtime.GOOS != "android" {
+		args = append(args, "-t", "400")
+	}
 	if fi, err := os.Stat(modelsDir); err == nil && fi.IsDir() {
 		args = append(args, "-m", modelsDir)
 	}
