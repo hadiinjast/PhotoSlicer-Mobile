@@ -176,6 +176,8 @@ class PathBrowserActivity : Activity() {
         super.finish()
     }
 
+    // Reopen where the last pick ended, so a second run does not walk the
+    // storage tree from the top again.
     private fun navigate(directory: File) {
         if (!directory.isDirectory) return
         current = directory
@@ -183,7 +185,10 @@ class PathBrowserActivity : Activity() {
         val children = directory.listFiles()
         entries = listEntries(children)
         adapter.notifyDataSetChanged()
-        listView.setSelection(0)
+        // A folder that holds nothing the browser shows leaves the adapter
+        // empty, and ListView still asks it for row 0 while resetting the
+        // scroll position.
+        if (entries.isNotEmpty()) listView.setSelection(0)
         if (children == null) askForStorage()
     }
 
@@ -256,7 +261,9 @@ class PathBrowserActivity : Activity() {
 
         override fun getItem(position: Int): File = entries[position]
 
-        override fun getItemId(position: Int): Long = entries[position].hashCode().toLong()
+        // Position is enough: the rows carry no stable identity, and ListView
+        // asks for this even when the folder on screen is empty.
+        override fun getItemId(position: Int): Long = position.toLong()
 
         override fun getView(position: Int, recycled: View?, parent: ViewGroup?): View {
             val row = recycled as? LinearLayout ?: buildRow()
