@@ -37,7 +37,9 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 ./gradlew assembleDebug
 ```
 
-`app/libs/bridge.aar` is generated, not committed.
+`app/libs/bridge.aar` is generated, not committed. `abiFilters` limits the APK
+to `arm64-v8a` and `armeabi-v7a`; an x86_64 emulator needs a temporary
+`x86_64` filter, and cannot run the real upscaler (see below).
 
 ## Where the app keeps its files
 
@@ -82,11 +84,15 @@ version. The NCNN command line reads its models as ordinary files, so a real
 path is required.
 
 `MainActivity` measures the adapter and memory, and `GetOptimalEnhanceEngine`
-picks Real-ESRGAN only when Vulkan compute is available and half the device RAM
-reaches the 1800 MB threshold. Every other device keeps the CPU enhancer. The
-upscaler needs a Vulkan driver with a compute queue, which the emulator's
-SwiftShader driver does not provide. On Android the tile size comes from the
+picks Real-ESRGAN only when Vulkan compute is available, the adapter is not a
+software renderer, and half the device RAM reaches the 1800 MB threshold. Every
+other device keeps the CPU enhancer. On Android the tile size comes from the
 driver's heap budget rather than the desktop's fixed 400 px.
+
+On the x86_64 test emulator the path around the binary (discovery, model copy,
+staging, output naming and stitching) was exercised with a stand-in executable
+that copies the staged images. SwiftShader cannot create a Vulkan compute
+device, so a real upscale still needs a physical Adreno, Mali or PowerVR device.
 
 To rebuild the binaries, configure Real-ESRGAN-ncnn-vulkan with the NDK 27
 toolchain for `android-26`, `-DNCNN_VULKAN=ON`,
