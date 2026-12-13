@@ -11,7 +11,6 @@ import (
 type mobileHost struct {
 	cb      Callbacks
 	dataDir string
-	output  string
 }
 
 func (h *mobileHost) ExecJS(js string) {
@@ -78,7 +77,12 @@ func (h *mobileHost) OpenURL(url string) {
 
 func (h *mobileHost) DataDir() string { return h.dataDir }
 
-func (h *mobileHost) DefaultOutputDir() string { return h.output }
+func (h *mobileHost) DefaultOutputDir() string {
+	if h.cb == nil {
+		return h.dataDir
+	}
+	return h.cb.DefaultOutputDir()
+}
 
 func fileKindName(kind app.FileKind) string {
 	switch kind {

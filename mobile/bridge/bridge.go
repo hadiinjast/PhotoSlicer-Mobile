@@ -24,6 +24,9 @@ type Callbacks interface {
 	ClipboardText() string
 	OpenPath(path string)
 	OpenURL(url string)
+	// DefaultOutputDir is read on every job, so it can follow a permission
+	// change without restarting the engine.
+	DefaultOutputDir() string
 }
 
 // mobileConfig carries the device tier the shell measured at startup.
@@ -53,7 +56,7 @@ type bridgeState struct {
 // Start creates the shared app controller for the process. The shell calls it
 // once, after the web view exists, and keeps the returned value alive through
 // this package.
-func Start(callbacks Callbacks, dataDir string, defaultOutputDir string, configJSON string) {
+func Start(callbacks Callbacks, dataDir string, configJSON string) {
 	config := mobileConfig{
 		MaxStitchPixels: defaultMaxStitchPixels,
 		AVIFBudget:      defaultAVIFBudget,
@@ -81,7 +84,6 @@ func Start(callbacks Callbacks, dataDir string, defaultOutputDir string, configJ
 	host := &mobileHost{
 		cb:      callbacks,
 		dataDir: dataDir,
-		output:  defaultOutputDir,
 	}
 	a := app.NewApp(host)
 
@@ -109,15 +111,31 @@ func AppReady() {
 	}
 }
 
-// Call dispatches a frontend request. argsJSON is a JSON array of arguments,
-// because gomobile cannot bind maps or variadic calls. The reply is always a
-// JSON object: {"ok":true,"result":...} or {"ok":false,"error":"..."}.
-func Call(method string, argsJSON string) string {
+// Call runs one frontend request on the shell's worker thread and reports the
+// outcome back to the page under the token the page chose. argsJSON is a JSON
+// array of arguments, because gomobile cannot bind maps or variadic calls. The
+// reply is always a JSON object: {"ok":true,"result":...} or
+// {"ok":false,"error":"..."}.
+//
+// The call must not run on the page's thread: pickers and directory scans
+// block until the user or the disk answers, and the desktop build leaves the
+// page responsive while they do.
+func Call(token string, method string, argsJSON string) {
 	state := get()
 	if state == nil {
-		return errorReply("the app is not started")
+		return
 	}
+	emitReply(state.cb, token, state.dispatch(method, argsJSON))
+}
 
+// Busy reports whether a job or a queue run is in progress. The shell watches
+// it to keep the process in the foreground only while there is work to finish.
+func Busy() bool {
+	state := get()
+	return state != nil && state.app.Busy()
+}
+
+func (s *bridgeState) dispatch(method string, argsJSON string) string {
 	var args []json.RawMessage
 	if argsJSON != "" {
 		if err := json.Unmarshal([]byte(argsJSON), &args); err != nil {
@@ -125,7 +143,7 @@ func Call(method string, argsJSON string) string {
 		}
 	}
 
-	result, err := state.call(method, args)
+	result, err := s.call(method, args)
 	if err != nil {
 		return errorReply(err.Error())
 	}
@@ -137,6 +155,23 @@ func Call(method string, argsJSON string) string {
 		return errorReply(err.Error())
 	}
 	return fmt.Sprintf(`{"ok":true,"result":%s}`, encoded)
+}
+
+// emitReply hands the finished reply to the page. Both the token and the reply
+// are encoded as JS strings so a reply can never break out of the call.
+func emitReply(cb Callbacks, token, reply string) {
+	if cb == nil {
+		return
+	}
+	encodedToken, err := json.Marshal(token)
+	if err != nil {
+		return
+	}
+	encodedReply, err := json.Marshal(reply)
+	if err != nil {
+		return
+	}
+	cb.Emit("window.__photoslicerResolve(" + string(encodedToken) + "," + string(encodedReply) + ");")
 }
 
 func get() *bridgeState {

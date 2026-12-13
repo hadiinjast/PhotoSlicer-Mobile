@@ -20,6 +20,7 @@ type fakeCallbacks struct {
 	clipboard string
 	opened    []string
 	urls      []string
+	output    string
 }
 
 func newFakeCallbacks() *fakeCallbacks {
@@ -75,17 +76,48 @@ func (f *fakeCallbacks) emittedScripts() []string {
 	return append([]string(nil), f.emitted...)
 }
 
+func (f *fakeCallbacks) DefaultOutputDir() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.output
+}
+
 // startTestApp starts the bridge and clears it when the test ends.
 func startTestApp(t *testing.T, cb *fakeCallbacks) string {
 	t.Helper()
 	dataDir := t.TempDir()
-	Start(cb, dataDir, filepath.Join(dataDir, "Results"), "")
+	Start(cb, dataDir, "")
 	t.Cleanup(func() {
 		mu.Lock()
 		current = nil
 		mu.Unlock()
 	})
 	return dataDir
+}
+
+// call runs a request the way the shell does and returns the reply envelope.
+func call(t *testing.T, cb *fakeCallbacks, method, args string) string {
+	t.Helper()
+	before := cb.calls()
+	Call("1", method, args)
+	scripts := cb.emittedScripts()
+	if len(scripts) != before+1 {
+		t.Fatalf("expected one reply, got %v", scripts[before:])
+	}
+	script := scripts[before]
+	const prefix = "window.__photoslicerResolve("
+	if !strings.HasPrefix(script, prefix) || !strings.HasSuffix(script, ");") {
+		t.Fatalf("unexpected reply script: %s", script)
+	}
+	payload := script[len(prefix) : len(script)-2]
+	var pair []string
+	if err := json.Unmarshal([]byte("["+payload+"]"), &pair); err != nil {
+		t.Fatalf("reply is not a JSON pair: %v", err)
+	}
+	if len(pair) != 2 || pair[0] != "1" {
+		t.Fatalf("unexpected reply pair: %v", pair)
+	}
+	return pair[1]
 }
 
 func replyResult(t *testing.T, reply string) json.RawMessage {
@@ -104,6 +136,13 @@ func replyResult(t *testing.T, reply string) json.RawMessage {
 	return envelope.Result
 }
 
+// calls is the number of scripts emitted so far.
+func (f *fakeCallbacks) calls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.emitted)
+}
+
 func TestStartAnnouncesTheVersion(t *testing.T) {
 	cb := newFakeCallbacks()
 	startTestApp(t, cb)
@@ -119,7 +158,7 @@ func TestCallReturnsTheVersion(t *testing.T) {
 	startTestApp(t, cb)
 
 	var version string
-	if err := json.Unmarshal(replyResult(t, Call("get_app_version", "")), &version); err != nil {
+	if err := json.Unmarshal(replyResult(t, call(t, cb, "get_app_version", "")), &version); err != nil {
 		t.Fatal(err)
 	}
 	if version != constants.Version {
@@ -131,7 +170,7 @@ func TestSaveSettingsUsesTheDataDirectory(t *testing.T) {
 	cb := newFakeCallbacks()
 	dataDir := startTestApp(t, cb)
 
-	replyResult(t, Call("save_settings", `[{"language":"en","width":640}]`))
+	replyResult(t, call(t, cb, "save_settings", `[{"language":"en","width":640}]`))
 
 	data, err := os.ReadFile(filepath.Join(dataDir, "settings.json"))
 	if err != nil {
@@ -164,7 +203,7 @@ func TestInspectDirectoryRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	var result map[string]interface{}
-	if err := json.Unmarshal(replyResult(t, Call("inspect_directory", string(args))), &result); err != nil {
+	if err := json.Unmarshal(replyResult(t, call(t, cb, "inspect_directory", string(args))), &result); err != nil {
 		t.Fatal(err)
 	}
 	if result["mode"] != "batch" || result["item_count"] != float64(1) {
@@ -176,7 +215,7 @@ func TestExportPresetsWritesThroughTheShell(t *testing.T) {
 	cb := newFakeCallbacks()
 	startTestApp(t, cb)
 
-	replyResult(t, Call("export_presets", `["{\"name\":\"preset\"}","photoslicer-presets.json"]`))
+	replyResult(t, call(t, cb, "export_presets", `["{\"name\":\"preset\"}","photoslicer-presets.json"]`))
 	if cb.saved["photoslicer-presets.json"] == "" {
 		t.Fatalf("presets were not written: %v", cb.saved)
 	}
@@ -187,9 +226,9 @@ func TestCallRejectsUnknownMethodsAndBadArguments(t *testing.T) {
 	startTestApp(t, cb)
 
 	for _, reply := range []string{
-		Call("does_not_exist", ""),
-		Call("inspect_directory", `[42]`),
-		Call("inspect_directory", `not json`),
+		call(t, cb, "does_not_exist", ""),
+		call(t, cb, "inspect_directory", `[42]`),
+		call(t, cb, "inspect_directory", `not json`),
 	} {
 		var envelope struct {
 			OK    bool   `json:"ok"`

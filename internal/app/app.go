@@ -835,6 +835,11 @@ func (a *App) StopProcessing() {
 	}
 }
 
+// Busy reports whether a job or a queue run is in progress.
+func (a *App) Busy() bool {
+	return atomic.LoadInt32(&a.isBusy) != 0
+}
+
 func (a *App) OpenFileExplorer(path string) {
 	if path == "" {
 		return
