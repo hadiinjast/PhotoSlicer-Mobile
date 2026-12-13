@@ -40,6 +40,15 @@ android {
         buildConfig = true
     }
 
+    // The Real-ESRGAN engine is a second executable, not a loadable library.
+    // Android only runs binaries that were unpacked from the APK at install
+    // time, so native libraries must be extracted rather than mapped.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/www"))
 }
 

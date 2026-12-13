@@ -24,6 +24,9 @@ export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973
 go install golang.org/x/mobile/cmd/gomobile@latest
 gomobile init
 
+# Android 15 devices use 16 KB pages; the Go runtime has to be linked for them.
+export CGO_LDFLAGS="-O2 -Wl,-z,max-page-size=16384"
+
 # The engine binary, one AAR for both ABIs. -androidapi 26 matches minSdk.
 gomobile bind -target=android/arm,android/arm64 -androidapi 26 \
     -javapkg=com.photoslicer.gobridge \
@@ -41,6 +44,7 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 | What | Where |
 | --- | --- |
 | `settings.json`, `queue.json` | app private storage (`filesDir`) |
+| Real-ESRGAN models | app private storage (`filesDir/enhancer-models`) |
 | Results | `Pictures/PhotoSlicer` when all-files access is granted, otherwise the app's own `Results` folder |
 
 The engine works on real paths, so the app asks for all-files access instead of
@@ -62,10 +66,38 @@ to `bridge.Start`:
 A stitched column larger than the budget is refused instead of being allowed to
 take the process down; the desktop keeps its 300 MP default.
 
+## AI enhancement
+
+The Real-ESRGAN engine is built from
+[xinntao/Real-ESRGAN-ncnn-vulkan](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan)
+at `37026f4`, with NCNN at `6125c9f` and libwebp at `8ea8156`. Release builds
+for `arm64-v8a` and `armeabi-v7a` are committed as
+`app/src/main/jniLibs/<abi>/librealesrgan.so`: Android only executes binaries
+that were unpacked into the app's native library directory, so the upscaler
+ships under a library name and `extractNativeLibs` stays on.
+
+The `realesr-animevideov3` x2 model lives in
+`app/src/main/assets/enhancer-models` and is copied to `filesDir` once per app
+version. The NCNN command line reads its models as ordinary files, so a real
+path is required.
+
+`MainActivity` measures the adapter and memory, and `GetOptimalEnhanceEngine`
+picks Real-ESRGAN only when Vulkan compute is available and half the device RAM
+reaches the 1800 MB threshold. Every other device keeps the CPU enhancer. The
+upscaler needs a Vulkan driver with a compute queue, which the emulator's
+SwiftShader driver does not provide.
+
+To rebuild the binaries, configure Real-ESRGAN-ncnn-vulkan with the NDK 27
+toolchain for `android-26`, `-DNCNN_VULKAN=ON`,
+`-DCMAKE_DISABLE_FIND_PACKAGE_OpenMP=ON` and
+`-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON`, strip the output, and copy it to
+`jniLibs/<abi>/librealesrgan.so`. The flexible-page option keeps the executable
+loadable on 16 KB-page devices.
+
 ## What is not the same as desktop
 
-- **Real-ESRGAN** runs from an external executable on desktop. The phone build
-  only has the built-in CPU enhancer until an ARM64 NCNN binary is packaged.
+- **AI enhancement** is offered only on devices that pass the Vulkan and memory
+  check above; the rest always use the fast CPU engine.
 - **Window controls**: minimise/maximise/close are no-ops; the title bar shows
   the app name only.
 - **Drag and drop** has no phone equivalent; the folder picker replaces it.

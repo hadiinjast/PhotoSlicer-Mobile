@@ -13,6 +13,10 @@ bin/
 !up-model/*.exe
 !up-model/*.dll
 
+# The Android build ships the upscaler as an unpacked executable
+!mobile/android/app/src/main/jniLibs/arm64-v8a/librealesrgan.so
+!mobile/android/app/src/main/jniLibs/armeabi-v7a/librealesrgan.so
+
 # Temporary test binaries and cover profiles
 *.test
 *.prof

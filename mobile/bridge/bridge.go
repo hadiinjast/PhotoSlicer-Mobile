@@ -7,6 +7,7 @@ import (
 	"runtime/debug"
 	"sync"
 
+	"photoslicer/engine/enhancer"
 	"photoslicer/engine/imageio"
 	"photoslicer/engine/pipeline"
 	"photoslicer/internal/app"
@@ -32,10 +33,15 @@ type Callbacks interface {
 
 // mobileConfig carries the device tier the shell measured at startup.
 type mobileConfig struct {
-	MaxStitchPixels int64 `json:"max_stitch_pixels"`
-	AVIFBudget      int64 `json:"avif_budget"`
-	WorkerCeiling   int   `json:"worker_ceiling"`
-	MemoryLimitMB   int   `json:"memory_limit_mb"`
+	MaxStitchPixels int64  `json:"max_stitch_pixels"`
+	AVIFBudget      int64  `json:"avif_budget"`
+	WorkerCeiling   int    `json:"worker_ceiling"`
+	MemoryLimitMB   int    `json:"memory_limit_mb"`
+	ExeDir          string `json:"exe_dir"`
+	ModelsDir       string `json:"models_dir"`
+	GPUName         string `json:"gpu_name"`
+	VulkanCompute   bool   `json:"vulkan_compute"`
+	TotalRAMMB      int    `json:"total_ram_mb"`
 }
 
 const (
@@ -89,6 +95,28 @@ func Start(callbacks Callbacks, dataDir string, cacheDir string, configJSON stri
 	if config.MemoryLimitMB > 0 {
 		debug.SetMemoryLimit(int64(config.MemoryLimitMB) << 20)
 	}
+
+	// The shell unpacks the Real-ESRGAN binary and models before starting the
+	// engine, because Android only executes binaries from the native library
+	// directory and model files cannot live inside the APK.
+	if config.ExeDir != "" {
+		enhancer.SetPlatformPaths(config.ExeDir, config.ModelsDir)
+	}
+	gpuName := config.GPUName
+	if gpuName == "" {
+		gpuName = "Android GPU"
+	}
+	gpu := enhancer.GPUInfo{
+		Name:       gpuName,
+		Vendor:     enhancer.NormalizeVendor(gpuName),
+		IsSoftware: !config.VulkanCompute,
+	}
+	// Mobile GPUs share system RAM, so half of it is the practical budget the
+	// Vulkan heap can use for upscaling.
+	if config.VulkanCompute && config.TotalRAMMB > 0 {
+		gpu.DedicatedVRAMMB = config.TotalRAMMB / 2
+	}
+	enhancer.SetPrimaryGPUInfo(gpu)
 
 	host := &mobileHost{
 		cb:      callbacks,

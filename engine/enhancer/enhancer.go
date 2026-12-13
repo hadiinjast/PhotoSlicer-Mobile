@@ -180,6 +180,19 @@ func copyFile(src, dst string) error {
 	return err
 }
 
+var (
+	platformExeDir    string
+	platformModelsDir string
+)
+
+// SetPlatformPaths points the Real-ESRGAN lookup at the locations the Android
+// shell prepares: the binary is unpacked into the native library directory,
+// and the models are copied out of the assets on first launch.
+func SetPlatformPaths(exeDir, modelsDir string) {
+	platformExeDir = exeDir
+	platformModelsDir = modelsDir
+}
+
 func isPureASCII(s string) bool {
 	for i := 0; i < len(s); i++ {
 		if s[i] > 127 {
@@ -220,6 +233,29 @@ func getSafeAsciiTempDir(prefix string) (string, error) {
 func FindRealEsrganExecutable(appDir string) string {
 	var searchDirs []string
 
+	// Android unpacks the binary into the native library directory, which is
+	// the only app-owned location new Android releases execute from.
+	if runtime.GOOS == "android" {
+		if platformExeDir == "" {
+			return ""
+		}
+		entries, err := os.ReadDir(platformModelsDir)
+		if err != nil {
+			return ""
+		}
+		hasModel := false
+		for _, entry := range entries {
+			if strings.HasSuffix(entry.Name(), ".param") {
+				hasModel = true
+				break
+			}
+		}
+		if !hasModel {
+			return ""
+		}
+		searchDirs = append(searchDirs, platformExeDir)
+	}
+
 	// 1. User-specified appDir
 	if appDir != "" && appDir != "." {
 		searchDirs = append(searchDirs, appDir, filepath.Join(appDir, "up-model"))
@@ -254,6 +290,8 @@ func FindRealEsrganExecutable(appDir string) string {
 		binNames = []string{"realesrgan-ncnn-vulkan.exe"}
 	case "darwin":
 		binNames = []string{"realesrgan-ncnn-vulkan-macos", "realesrgan-ncnn-vulkan"}
+	case "android":
+		binNames = []string{"librealesrgan.so"}
 	default:
 		binNames = []string{"realesrgan-ncnn-vulkan-ubuntu", "realesrgan-ncnn-vulkan"}
 	}
@@ -421,7 +459,10 @@ func RunRealEsrganAI(
 		modelName = "realesr-animevideov3"
 	}
 
-	modelsDir := filepath.Join(filepath.Dir(exePath), "models")
+	modelsDir := platformModelsDir
+	if modelsDir == "" {
+		modelsDir = filepath.Join(filepath.Dir(exePath), "models")
+	}
 	args := []string{"-i", stageIn, "-o", stageOut, "-n", modelName, "-s", "2", "-t", "400", "-f", "jpg"}
 	if fi, err := os.Stat(modelsDir); err == nil && fi.IsDir() {
 		args = append(args, "-m", modelsDir)

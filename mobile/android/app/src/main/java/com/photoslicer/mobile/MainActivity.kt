@@ -9,6 +9,11 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLSurface
+import android.opengl.GLES20
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -35,6 +40,7 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewFeature
 import com.photoslicer.gobridge.bridge.Bridge
 import java.io.File
+import java.io.IOException
 import kotlin.math.max
 import kotlin.math.min
 
@@ -92,7 +98,8 @@ class MainActivity : Activity() {
 
         // The engine is ready before the page asks for anything; the page only
         // reaches it once its own scripts have run.
-        Bridge.start(shell, filesDir.absolutePath, cacheDir.absolutePath, deviceConfig())
+        val modelsDir = prepareEnhancerModels()
+        Bridge.start(shell, filesDir.absolutePath, cacheDir.absolutePath, deviceConfig(modelsDir))
 
         webView.loadUrl("https://appassets.androidplatform.net/assets/index.html")
         main.postDelayed(jobWatcher, JOB_POLL_MS)
@@ -190,7 +197,7 @@ class MainActivity : Activity() {
     // The tier decides the engine's caps. Physical memory is the number that
     // matters: the Go heap is native, not part of the Java heap Android
     // reports as memoryClass.
-    private fun deviceConfig(): String {
+    private fun deviceConfig(modelsDir: String): String {
         val info = ActivityManager.MemoryInfo()
         (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
         val totalGb = info.totalMem / (1024.0 * 1024.0 * 1024.0)
@@ -228,8 +235,80 @@ class MainActivity : Activity() {
         }
 
         val cappedWorkers = max(1, min(workers, max(1, cores / 2)))
+        val gpu = gpuName()
+        val vulkan = packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_COMPUTE) &&
+            !gpu.contains("swiftshader", ignoreCase = true)
+        val totalRamMb = info.totalMem / (1024L * 1024L)
         return """{"max_stitch_pixels":$stitch,"avif_budget":$avif,""" +
-            """"worker_ceiling":$cappedWorkers,"memory_limit_mb":$memoryLimitMb}"""
+            """"worker_ceiling":$cappedWorkers,"memory_limit_mb":$memoryLimitMb,""" +
+            """"exe_dir":"${applicationInfo.nativeLibraryDir}","models_dir":"$modelsDir",""" +
+            """"gpu_name":"$gpu","vulkan_compute":$vulkan,"total_ram_mb":$totalRamMb}"""
+    }
+
+    // Real-ESRGAN reads its models as ordinary files, so the copies that ship
+    // in the APK are written out once per app version and read from there.
+    private fun prepareEnhancerModels(): String {
+        val target = File(filesDir, "enhancer-models")
+        target.mkdirs()
+        val marker = File(target, "version")
+        if (marker.isFile && marker.readText().trim() == BuildConfig.VERSION_NAME) {
+            return target.absolutePath
+        }
+        try {
+            val names = assets.list("enhancer-models") ?: emptyArray()
+            for (name in names) {
+                assets.open("enhancer-models/$name").use { input ->
+                    File(target, name).outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+            marker.writeText(BuildConfig.VERSION_NAME)
+        } catch (error: IOException) {
+            Log.w(TAG, "enhancer models unavailable", error)
+        }
+        return target.absolutePath
+    }
+
+    // The adapter name shown in settings comes from an off-screen GL context;
+    // Android has no system API that reports it.
+    private fun gpuName(): String {
+        val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        val version = IntArray(2)
+        if (display == EGL14.EGL_NO_DISPLAY || !EGL14.eglInitialize(display, version, 0, version, 1)) {
+            return "Android GPU"
+        }
+        var surface: EGLSurface? = null
+        var context: EGLContext? = null
+        try {
+            val configs = arrayOfNulls<EGLConfig>(1)
+            val count = IntArray(1)
+            val configAttrs = intArrayOf(
+                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
+                EGL14.EGL_NONE
+            )
+            if (!EGL14.eglChooseConfig(display, configAttrs, 0, configs, 0, 1, count, 0) || count[0] == 0) {
+                return "Android GPU"
+            }
+            context = EGL14.eglCreateContext(
+                display, configs[0], EGL14.EGL_NO_CONTEXT,
+                intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0
+            )
+            surface = EGL14.eglCreatePbufferSurface(
+                display, configs[0],
+                intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0
+            )
+            if (context == null || surface == null ||
+                !EGL14.eglMakeCurrent(display, surface, surface, context)
+            ) {
+                return "Android GPU"
+            }
+            return GLES20.glGetString(GLES20.GL_RENDERER) ?: "Android GPU"
+        } finally {
+            EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            if (surface != null) EGL14.eglDestroySurface(display, surface)
+            if (context != null) EGL14.eglDestroyContext(display, context)
+            EGL14.eglTerminate(display)
+        }
     }
 
     override fun onResume() {

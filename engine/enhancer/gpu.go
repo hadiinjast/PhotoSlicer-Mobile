@@ -6,16 +6,30 @@ import (
 )
 
 var (
+	primaryGPUMu   sync.Mutex
 	primaryGPUOnce sync.Once
 	primaryGPUInfo GPUInfo
 )
 
 // DetectPrimaryGPU scans system display adapters once and caches the result.
 func DetectPrimaryGPU() GPUInfo {
+	primaryGPUMu.Lock()
+	defer primaryGPUMu.Unlock()
 	primaryGPUOnce.Do(func() {
 		primaryGPUInfo = detectPrimaryGPU()
 	})
 	return primaryGPUInfo
+}
+
+// SetPrimaryGPUInfo records hardware the shell measured itself. Android cannot
+// inspect the Vulkan adapter from Go, so the web view host probes it and hands
+// the result over before the first settings read.
+func SetPrimaryGPUInfo(info GPUInfo) {
+	info.IsCapable = IsCapableGPU(info)
+	primaryGPUMu.Lock()
+	primaryGPUInfo = info
+	primaryGPUOnce.Do(func() {})
+	primaryGPUMu.Unlock()
 }
 
 // MinCapableVRAMMB is the minimum dedicated video memory (in MB) recommended for
@@ -54,6 +68,12 @@ func NormalizeVendor(name string) string {
 		return "AMD"
 	case strings.Contains(lower, "intel") || strings.Contains(lower, "arc") || strings.Contains(lower, "iris"):
 		return "Intel"
+	case strings.Contains(lower, "adreno") || strings.Contains(lower, "qualcomm"):
+		return "Qualcomm"
+	case strings.Contains(lower, "mali") || strings.Contains(lower, "arm "):
+		return "ARM"
+	case strings.Contains(lower, "powervr") || strings.Contains(lower, "imagination"):
+		return "Imagination"
 	case strings.Contains(lower, "apple"):
 		return "Apple"
 	default:
