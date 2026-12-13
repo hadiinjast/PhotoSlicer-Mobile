@@ -22,11 +22,18 @@ html[data-platform="mobile"] body {
     -webkit-tap-highlight-color: transparent;
 }
 
+/* The bar is translucent on desktop because only the page background sits
+   under it. On a phone the page scrolls beneath it, so the bar has to be
+   opaque or the cards show through it. */
 html[data-platform="mobile"] .titlebar {
     height: calc(var(--titlebar-h) + var(--safe-top));
     padding-top: var(--safe-top);
     border-radius: 0;
     zoom: 1;
+    background:
+        radial-gradient(360px 80px at 50% -30px, var(--theme-glow-soft), transparent 72%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03)),
+        #090b12;
 }
 
 html[data-platform="mobile"] .titlebar-start {
@@ -71,6 +78,46 @@ html[data-platform="mobile"] .tab-content.active {
 
 html[data-platform="mobile"] .settings-grid {
     grid-template-columns: 1fr;
+}
+
+/* The brand, the version, the presets opener and the theme controls cannot
+   share one line at phone widths; the toggles drop to their own row. */
+html[data-platform="mobile"] .app-header {
+    flex-wrap: wrap;
+    row-gap: 10px;
+}
+
+html[data-platform="mobile"] .header-left {
+    flex: 0 0 auto;
+    margin-inline-end: 0;
+}
+
+html[data-platform="mobile"] .theme-toggles {
+    margin-inline-start: 0;
+}
+
+/* The picked path sits next to an icon and two buttons; the desktop share of
+   the row clips even the default value. */
+html[data-platform="mobile"] .location-control {
+    max-width: 66%;
+}
+
+/* The workspace controls live in a fixed 400px window on desktop and scroll
+   inside it. The phone page scrolls as a whole, so the ceiling has to go; the
+   processing transition still collapses the block. */
+html[data-platform="mobile"] body:not(.workspace-processing) .workspace-controls {
+    max-height: none;
+}
+
+/* Three export segments do not fit their labels side by side at this width.
+   Stacked they keep the same connected frame and every word stays readable. */
+html[data-platform="mobile"] .format-segments {
+    grid-template-columns: 1fr;
+}
+
+html[data-platform="mobile"] .format-segment label {
+    justify-content: flex-start;
+    padding-inline: 12px;
 }
 
 html[data-platform="mobile"] .tab {

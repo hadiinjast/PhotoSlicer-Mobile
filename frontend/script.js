@@ -860,6 +860,11 @@ function showTab(tabName) {
     }
 
     positionTabIndicator({ travel: true });
+    // A phone scrolls the whole page, so a new tab would otherwise open at the
+    // previous tab's offset.
+    if (document.documentElement.getAttribute('data-platform') === 'mobile') {
+        window.scrollTo(0, 0);
+    }
     updateTitlebarSection();
     updateSettings();
     if (tabName === 'queue') refreshQueue();
