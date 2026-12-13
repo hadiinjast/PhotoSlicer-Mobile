@@ -37,6 +37,65 @@
         };
     }
 
+    // The Android shell injects AndroidBridge before the page loads. Wrapping it
+    // in a proxy that looks like the Wails bindings keeps the rest of this file
+    // and the page code unchanged. Every call is asynchronous: the shell does
+    // the work on a worker thread and answers through __photoslicerResolve, so
+    // a picker or a directory scan never freezes the page.
+    function toSnake(name) {
+        return name
+            .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
+            .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+            .toLowerCase();
+    }
+
+    if (window.AndroidBridge) {
+        document.documentElement.setAttribute('data-platform', 'mobile');
+        var pendingCalls = {};
+        var callSeq = 0;
+
+        window.__photoslicerResolve = function(token, replyJSON) {
+            var entry = pendingCalls[token];
+            if (!entry) return;
+            delete pendingCalls[token];
+            var reply;
+            try {
+                reply = JSON.parse(replyJSON);
+            } catch (error) {
+                entry.reject(error);
+                return;
+            }
+            if (reply.ok) {
+                entry.resolve(reply.result);
+            } else {
+                entry.reject(new Error(reply.error || 'call failed'));
+            }
+        };
+
+        window.go = window.go || {};
+        window.go.main = window.go.main || {};
+        window.go.main.App = new Proxy({}, {
+            get: function(target, method) {
+                if (typeof method !== 'string') return undefined;
+                return function() {
+                    var args = Array.prototype.slice.call(arguments);
+                    return new Promise(function(resolve, reject) {
+                        var token = String(++callSeq);
+                        // Registered before the call so an answer that arrives
+                        // early still finds its promise.
+                        pendingCalls[token] = { resolve: resolve, reject: reject };
+                        try {
+                            window.AndroidBridge.call(token, toSnake(method), JSON.stringify(args));
+                        } catch (error) {
+                            delete pendingCalls[token];
+                            reject(error);
+                        }
+                    });
+                };
+            }
+        });
+    }
+
     const api = {
         app_ready: () => window.go?.main?.App?.AppReady(),
         select_folder: () => window.go?.main?.App?.SelectFolder(),

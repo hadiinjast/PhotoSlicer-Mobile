@@ -1,0 +1,124 @@
+/* Phone layout for the Android shell. Colours, surfaces, icons, themes and the
+   tab structure come from styles.css; this file only changes the geometry and
+   the parts of the window chrome a phone does not have. */
+
+html[data-platform="mobile"] {
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --ui-zoom: 1;
+}
+
+html[data-platform="mobile"] body {
+    display: block;
+    height: auto;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding-top: calc(var(--titlebar-h) + var(--safe-top));
+    padding-bottom: var(--safe-bottom);
+    -webkit-tap-highlight-color: transparent;
+}
+
+html[data-platform="mobile"] .titlebar {
+    height: calc(var(--titlebar-h) + var(--safe-top));
+    padding-top: var(--safe-top);
+    border-radius: 0;
+    zoom: 1;
+}
+
+html[data-platform="mobile"] .titlebar-start {
+    padding-inline: 14px 8px;
+}
+
+html[data-platform="mobile"] .titlebar-end,
+html[data-platform="mobile"] .window-frame {
+    display: none;
+}
+
+html[data-platform="mobile"] #main-viewport {
+    width: 100%;
+    height: auto;
+    min-height: calc(100dvh - var(--titlebar-h) - var(--safe-top) - var(--safe-bottom));
+    padding: 0 calc(10px + var(--safe-right)) 12px calc(10px + var(--safe-left));
+    box-sizing: border-box;
+}
+
+html[data-platform="mobile"] .main-content {
+    height: auto;
+    padding: 0;
+    gap: 12px;
+}
+
+html[data-platform="mobile"] .container {
+    height: auto;
+    overflow: visible;
+    padding: 14px;
+    gap: 14px;
+}
+
+html[data-platform="mobile"] body[data-tab="settings"] .container,
+html[data-platform="mobile"] body[data-tab="queue"] .container,
+html[data-platform="mobile"] body[data-tab="aboutUs"] .container {
+    overflow: visible;
+}
+
+html[data-platform="mobile"] body[data-tab="settings"] .tab-content.active,
+html[data-platform="mobile"] body[data-tab="queue"] .tab-content.active,
+html[data-platform="mobile"] body[data-tab="aboutUs"] .tab-content.active {
+    overflow: visible;
+    flex: none;
+    min-height: 0;
+    padding-right: 0;
+}
+
+html[data-platform="mobile"] .settings-grid {
+    grid-template-columns: 1fr;
+}
+
+html[data-platform="mobile"] .tab {
+    min-height: 46px;
+    padding: 10px 6px;
+}
+
+html[data-platform="mobile"] .tabs {
+    position: sticky;
+    top: calc(var(--titlebar-h) + var(--safe-top));
+    z-index: 30;
+    background-color: rgba(9, 11, 18, 0.92);
+}
+
+html[data-platform="mobile"] .win-btn,
+html[data-platform="mobile"] .drop-overlay,
+html[data-platform="mobile"] .folder-hint,
+html[data-platform="mobile"] button[onclick="pasteFromClipboard()"] {
+    display: none;
+}
+
+/* The glass panels keep their colour and borders; the large drop shadow is
+   pure GPU work on a phone screen that already fills the space. */
+html[data-platform="mobile"] .container,
+html[data-platform="mobile"] .control-card {
+    box-shadow:
+        0 2px 6px rgba(0, 0, 0, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+html[data-platform="mobile"] .container::after,
+html[data-platform="mobile"] .bg-orb {
+    display: none;
+}
+
+html[data-platform="mobile"] .titlebar::before {
+    animation: none;
+}
+
+/* Dialogs are sized against the zoomed desktop canvas; on a phone they take the
+   available width and scroll inside. */
+html[data-platform="mobile"] .modal {
+    width: calc(100vw - 28px);
+    max-width: 420px;
+    max-height: 86dvh;
+    overflow-y: auto;
+}

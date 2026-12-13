@@ -3936,6 +3936,10 @@ const DESIGN_HEIGHT = 810;
 const DESIGN_TITLEBAR = 48; // keep in step with --titlebar-h in styles.css
 
 function handleResize() {
+    // The phone layout flows at its natural size; the zoom canvas is desktop only.
+    if (document.documentElement.getAttribute('data-platform') === 'mobile') {
+        return;
+    }
     const widthRatio = window.innerWidth / DESIGN_WIDTH;
     // the frameless window's title bar is part of the design canvas, above the 810px
     const heightRatio = window.innerHeight / (DESIGN_HEIGHT + DESIGN_TITLEBAR);
