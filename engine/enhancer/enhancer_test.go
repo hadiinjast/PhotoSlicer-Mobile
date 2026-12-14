@@ -433,6 +433,83 @@ func TestRunFastEnhancementCancellation(t *testing.T) {
 	}
 }
 
+func TestStageInputAsJPEGAlwaysUsesJpegName(t *testing.T) {
+	dir := t.TempDir()
+	srcImg := filepath.Join("..", "..", "assets", "app-v4.2-en-image.jpg")
+	jpgSrc := filepath.Join(dir, "page.jpg")
+	if err := copyFile(srcImg, jpgSrc); err != nil {
+		t.Fatal(err)
+	}
+	// A JPEG source is staged unchanged.
+	jpgDst := filepath.Join(dir, "task_00000.jpg")
+	if err := stageInputAsJPEG(jpgSrc, jpgDst, ".jpg"); err != nil {
+		t.Fatalf("stage jpeg: %v", err)
+	}
+	orig, _ := os.ReadFile(jpgSrc)
+	staged, _ := os.ReadFile(jpgDst)
+	if !bytes.Equal(orig, staged) {
+		t.Error("jpeg source was re-encoded instead of copied")
+	}
+
+	// Other formats are converted into a JPEG file with the expected name.
+	pngSrc := filepath.Join(dir, "page.png")
+	img := testComicPage(40, 60)
+	if err := imageio.SaveImage(img, pngSrc, "PNG", 100); err != nil {
+		t.Fatal(err)
+	}
+	pngDst := filepath.Join(dir, "task_00001.jpg")
+	if err := stageInputAsJPEG(pngSrc, pngDst, ".png"); err != nil {
+		t.Fatalf("stage png: %v", err)
+	}
+	f, err := os.Open(pngDst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	cfg, format, err := image.DecodeConfig(f)
+	if err != nil {
+		t.Fatalf("staged png is not decodable: %v", err)
+	}
+	if format != "jpeg" || cfg.Width != 40 || cfg.Height != 60 {
+		t.Fatalf("staged png = %s %dx%d, want jpeg 40x60", format, cfg.Width, cfg.Height)
+	}
+}
+
+func TestResolveStagedOutputsHandlesAlternateNames(t *testing.T) {
+	stageOut := t.TempDir()
+	write := func(name string) {
+		if err := os.WriteFile(filepath.Join(stageOut, name), []byte("x"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("task_00000.jpg")
+	write("task_00001.jpg.png")
+	write("task_00002_p0000.jpg")
+
+	staged := []stagedItem{
+		{stagedName: "task_00000.jpg", destName: "a.jpg"},
+		{stagedName: "task_00001.jpg", destName: "b.jpg"},
+		{stagedName: "task_00002_p0000.jpg", destName: "c__part_0000.jpg"},
+		{stagedName: "task_00003.jpg", destName: "d.jpg"},
+	}
+	resolved, missing := resolveStagedOutputs(stageOut, staged)
+	if missing != 1 {
+		t.Fatalf("missing = %d, want 1", missing)
+	}
+	for _, tc := range []struct{ staged, want string }{
+		{"task_00000.jpg", "task_00000.jpg"},
+		{"task_00001.jpg", "task_00001.jpg.png"},
+		{"task_00002_p0000.jpg", "task_00002_p0000.jpg"},
+	} {
+		if got := filepath.Base(resolved[tc.staged]); got != tc.want {
+			t.Errorf("resolved[%s] = %q, want %q", tc.staged, got, tc.want)
+		}
+	}
+	if _, ok := resolved["task_00003.jpg"]; ok {
+		t.Error("unexpected match for missing task")
+	}
+}
+
 func BenchmarkEnhanceImageCPU(b *testing.B) {
 	img := testComicPage(800, 1200)
 	b.ResetTimer()

@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1417,6 +1418,18 @@ func (a *App) runJob(params map[string]interface{}, inQueue bool) queue.Result {
 					eta := calculateEta(st, float64(pct))
 					a.changeProgressDetail(curr, total, getMsg("status_enhancing", lang), formatDuration(elapsed), eta)
 				})
+				if err != nil && checkState() == nil && runtime.GOOS == "android" {
+					// A driver can refuse the Vulkan binary while the CPU
+					// enhancer still works; finish the job instead of failing.
+					a.changeStatusOnly(getMsg("enhancing_fast_run", lang, len(directImages)))
+					enhancedDir, err = enhancer.RunFastEnhancement(dirAddress, threadCount, checkState, func(pct, curr, total int) {
+						a.changeProgress(float64(pct))
+						st := a.getStartTime()
+						elapsed := time.Since(st).Seconds()
+						eta := calculateEta(st, float64(pct))
+						a.changeProgressDetail(curr, total, getMsg("status_denoising", lang), formatDuration(elapsed), eta)
+					})
+				}
 				if err != nil {
 					if checkState() != nil {
 						a.changeStatusText(getMsg("stopped", lang))
@@ -1621,6 +1634,16 @@ func (a *App) runJob(params map[string]interface{}, inQueue bool) queue.Result {
 						eta := calculateEta(st, overallPct)
 						a.changeProgressDetail(idx+1, totalFolders, fldName, formatDuration(elapsed), eta)
 					})
+					if err != nil && checkState() == nil && runtime.GOOS == "android" {
+						enhancedDir, err = enhancer.RunFastEnhancement(fld, threadCount, checkState, func(pct, curr, total int) {
+							overallPct := (float64(idx)/float64(totalFolders))*100.0 + (float64(pct) / float64(totalFolders))
+							a.changeProgress(overallPct)
+							st := a.getStartTime()
+							elapsed := time.Since(st).Seconds()
+							eta := calculateEta(st, overallPct)
+							a.changeProgressDetail(idx+1, totalFolders, fldName, formatDuration(elapsed), eta)
+						})
+					}
 					if err != nil {
 						if checkState() != nil {
 							break

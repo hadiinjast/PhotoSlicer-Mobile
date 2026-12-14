@@ -180,6 +180,23 @@ func copyFile(src, dst string) error {
 	return err
 }
 
+// stageInputAsJPEG hands NCNN a file that is already in the format it writes.
+// A JPEG source is copied byte for byte; anything else is decoded once and
+// stored as a high-quality JPEG, which is what the upscaler reads back anyway.
+func stageInputAsJPEG(srcPath, dstPath, ext string) error {
+	switch ext {
+	case ".jpg", ".jpeg", ".jfif":
+		if err := copyFile(srcPath, dstPath); err == nil {
+			return nil
+		}
+	}
+	img, err := imageio.OpenImageRobust(srcPath)
+	if err != nil {
+		return err
+	}
+	return imageio.SaveImage(img, dstPath, "JPG", 98)
+}
+
 var (
 	platformExeDir    string
 	platformModelsDir string
@@ -370,44 +387,36 @@ func RunRealEsrganAI(
 		ext := strings.ToLower(filepath.Ext(base))
 		stem := strings.TrimSuffix(base, filepath.Ext(base))
 
-		img, err := imageio.OpenImageRobust(srcPath)
-		if err != nil {
-			// Copy original directly to outDir on open failure
-			_ = copyFile(srcPath, filepath.Join(outDir, base))
-			continue
-		}
-
-		h := img.Bounds().Dy()
-		if h < constants.MinEnhanceHeight {
+		// Measuring the header is enough to route the file; only tall images
+		// are decoded here because their cut points depend on the pixels.
+		_, h, err := imageio.GetImageSizeFast(srcPath)
+		if err != nil || h < constants.MinEnhanceHeight {
 			_ = copyFile(srcPath, filepath.Join(outDir, base))
 			continue
 		}
 
 		if h <= constants.MaxEnhanceHeight {
-			var stagedInName string
-			stagedOutName := fmt.Sprintf("task_%05d.jpg", taskIdx)
-
-			if ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".webp" {
-				stagedInName = fmt.Sprintf("task_%05d%s", taskIdx, ext)
-				if err := copyFile(srcPath, filepath.Join(stageIn, stagedInName)); err != nil {
-					_ = imageio.SaveImage(img, filepath.Join(stageIn, stagedInName), "PNG", 100)
-				}
-			} else if ext == ".jfif" {
-				stagedInName = fmt.Sprintf("task_%05d.jpg", taskIdx)
-				if err := copyFile(srcPath, filepath.Join(stageIn, stagedInName)); err != nil {
-					_ = imageio.SaveImage(img, filepath.Join(stageIn, stagedInName), "JPG", 100)
-				}
-			} else {
-				stagedInName = fmt.Sprintf("task_%05d.png", taskIdx)
-				_ = imageio.SaveImage(img, filepath.Join(stageIn, stagedInName), "PNG", 100)
+			// NCNN's folder mode appends its output format to non-JPEG input
+			// names (page.png becomes page.jpg.png), so every page is handed
+			// over as a .jpg and its result always lands under the expected
+			// task_XXXXX.jpg name.
+			stagedInName := fmt.Sprintf("task_%05d.jpg", taskIdx)
+			if err := stageInputAsJPEG(srcPath, filepath.Join(stageIn, stagedInName), ext); err != nil {
+				_ = copyFile(srcPath, filepath.Join(outDir, base))
+				continue
 			}
 
 			stagedList = append(stagedList, stagedItem{
-				stagedName: stagedOutName,
+				stagedName: stagedInName,
 				destName:   stem + ".jpg",
 			})
 			taskIdx++
 		} else {
+			img, err := imageio.OpenImageRobust(srcPath)
+			if err != nil {
+				_ = copyFile(srcPath, filepath.Join(outDir, base))
+				continue
+			}
 			// Split tall image to prevent JPEG height overflow (>65535) and GPU memory issues
 			slicesCount := math.Ceil(float64(h) / float64(constants.MaxEnhanceHeight))
 			cuts := append([]int{0}, slicing.FindSafeCutPoints(img, slicesCount)...)
@@ -437,11 +446,12 @@ func RunRealEsrganAI(
 				}
 
 				stagedInName := fmt.Sprintf("task_%05d_p%04d.jpg", taskIdx, j)
-				stagedOutName := fmt.Sprintf("task_%05d_p%04d.jpg", taskIdx, j)
-				_ = imageio.SaveImage(chunk, filepath.Join(stageIn, stagedInName), "JPG", 98)
+				if err := imageio.SaveImage(chunk, filepath.Join(stageIn, stagedInName), "JPG", 98); err != nil {
+					continue
+				}
 
 				stagedList = append(stagedList, stagedItem{
-					stagedName: stagedOutName,
+					stagedName: stagedInName,
 					destName:   fmt.Sprintf("%s__part_%04d.jpg", stem, j),
 				})
 			}
@@ -484,7 +494,8 @@ func RunRealEsrganAI(
 	cmd.Env = append(os.Environ(), "PATH="+filepath.Dir(exePath)+string(os.PathListSeparator)+os.Getenv("PATH"))
 	prepareCommand(cmd)
 
-	var stderrBuf bytes.Buffer
+	var stdoutBuf, stderrBuf bytes.Buffer
+	cmd.Stdout = &stdoutBuf
 	cmd.Stderr = &stderrBuf
 
 	if err := cmd.Start(); err != nil {
@@ -502,30 +513,33 @@ func RunRealEsrganAI(
 
 	for {
 		select {
-		case err := <-done:
-			if err != nil {
-				errMsg := strings.TrimSpace(stderrBuf.String())
-				if errMsg != "" {
-					return "", fmt.Errorf("realesrgan failed: %v (%s)", err, errMsg)
+		case waitErr := <-done:
+			// The binary can exit with a non-zero status after writing every
+			// page (driver teardown warnings and the like), and the names it
+			// writes are not guaranteed to match the task names verbatim. The
+			// files on disk decide whether the pass succeeded.
+			resolved, _ := resolveStagedOutputs(stageOut, stagedList)
+			moved, moveErr := moveStagedOutputs(outDir, stagedList, resolved)
+			if moveErr == nil && moved == len(stagedList) {
+				if progressCallback != nil {
+					progressCallback(100, totalTasks, totalTasks)
 				}
-				return "", fmt.Errorf("realesrgan failed: %w", err)
+				return outDir, nil
 			}
-
-			// Successfully finished: move/copy all staged items to outDir with their destName
-			for _, item := range stagedList {
-				src := filepath.Join(stageOut, item.stagedName)
-				dst := filepath.Join(outDir, item.destName)
-				if _, statErr := os.Stat(src); statErr == nil {
-					if renErr := os.Rename(src, dst); renErr != nil {
-						_ = copyFile(src, dst)
-					}
+			detail := tailText(strings.TrimSpace(stderrBuf.String()+"\n"+stdoutBuf.String()), 600)
+			if waitErr != nil {
+				if detail != "" {
+					return "", fmt.Errorf("realesrgan failed: %v (%s)", waitErr, detail)
 				}
+				return "", fmt.Errorf("realesrgan failed: %w", waitErr)
 			}
-
-			if progressCallback != nil {
-				progressCallback(100, totalTasks, totalTasks)
+			if moveErr != nil {
+				return "", fmt.Errorf("failed to collect enhanced images: %w", moveErr)
 			}
-			return outDir, nil
+			if detail != "" {
+				return "", fmt.Errorf("realesrgan produced %d of %d images (%s)", moved, totalTasks, detail)
+			}
+			return "", fmt.Errorf("realesrgan produced %d of %d images", moved, totalTasks)
 
 		case <-ticker.C:
 			if checkCanceled != nil {
@@ -540,8 +554,7 @@ func RunRealEsrganAI(
 					return "", err
 				}
 			}
-			outFiles, _ := filepath.Glob(filepath.Join(stageOut, "*.jpg"))
-			curr := len(outFiles)
+			curr := countStagedOutputs(stageOut)
 			if curr > totalTasks {
 				curr = totalTasks
 			}
@@ -551,4 +564,90 @@ func RunRealEsrganAI(
 			}
 		}
 	}
+}
+
+func countStagedOutputs(dir string) int {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	count := 0
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			count++
+		}
+	}
+	return count
+}
+
+// resolveStagedOutputs pairs every staged task with the file NCNN actually
+// wrote for it. Exact task names win; a name carrying NCNN's extra format
+// suffix (task_00000.jpg.png) is still matched to its task.
+func resolveStagedOutputs(stageOut string, staged []stagedItem) (map[string]string, int) {
+	entries, _ := os.ReadDir(stageOut)
+	used := make(map[string]bool, len(staged))
+	resolved := make(map[string]string, len(staged))
+	missing := 0
+	for _, item := range staged {
+		match := ""
+		for _, entry := range entries {
+			name := entry.Name()
+			if entry.IsDir() || used[name] {
+				continue
+			}
+			if name == item.stagedName {
+				match = name
+				break
+			}
+		}
+		if match == "" {
+			stem := strings.TrimSuffix(item.stagedName, filepath.Ext(item.stagedName))
+			for _, entry := range entries {
+				name := entry.Name()
+				if entry.IsDir() || used[name] {
+					continue
+				}
+				if strings.HasPrefix(name, stem+".") {
+					match = name
+					break
+				}
+			}
+		}
+		if match == "" {
+			missing++
+			continue
+		}
+		used[match] = true
+		resolved[item.stagedName] = filepath.Join(stageOut, match)
+	}
+	return resolved, missing
+}
+
+func moveStagedOutputs(outDir string, staged []stagedItem, resolved map[string]string) (int, error) {
+	moved := 0
+	var firstErr error
+	for _, item := range staged {
+		src, ok := resolved[item.stagedName]
+		if !ok {
+			continue
+		}
+		dst := filepath.Join(outDir, item.destName)
+		if err := os.Rename(src, dst); err != nil {
+			if copyErr := copyFile(src, dst); copyErr != nil {
+				if firstErr == nil {
+					firstErr = copyErr
+				}
+				continue
+			}
+		}
+		moved++
+	}
+	return moved, firstErr
+}
+
+func tailText(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	return "..." + text[len(text)-limit:]
 }
