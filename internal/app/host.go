@@ -65,6 +65,21 @@ type Host interface {
 	DefaultOutputDir() string
 }
 
+// PDFRenderer is implemented by shells that can turn PDF pages into images
+// themselves. Android's platform renderer is native, while the board engine's
+// embedded WebAssembly PDFium needs a JIT that Android does not grant to apps.
+// A host that does not implement it leaves PDF input to the embedded engine.
+type PDFRenderer interface {
+	// OpenPDF opens a document and returns its page count. The renderer keeps
+	// the document until ClosePDF, so the pages can be rendered one by one.
+	OpenPDF(path string) (int, error)
+	// RenderPDFPage writes page index (zero-based) to outputPath. targetWidth
+	// is the width the page will be sliced to, so the renderer can rasterise
+	// at that resolution instead of an arbitrary fixed DPI.
+	RenderPDFPage(path string, index int, outputPath string, targetWidth int) error
+	ClosePDF(path string)
+}
+
 // noopHost keeps App usable without a platform shell, as in the engine tests.
 type noopHost struct{}
 

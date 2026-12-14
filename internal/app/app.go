@@ -32,6 +32,7 @@ var translations = map[string]map[string]string{
 		"error_no_images":        "No images or subfolders found.",
 		"error_valid_dir":        "Select Valid Directory!",
 		"preparing":              "Preparing: %s...",
+		"extracting_pages":       "Extracting PDF page %d/%d...",
 		"processing_single":      "Processing single folder...",
 		"processing_multi":       "Processing %s - %d/%d...",
 		"enhancer_missing":       "Enhancer not found! Ensure 'realesrgan-ncnn-vulkan.exe' is in the 'up-model' folder.",
@@ -73,6 +74,7 @@ var translations = map[string]map[string]string{
 		"error_no_images":        "هیچ تصویر یا زیرپوشه‌ای یافت نشد.",
 		"error_valid_dir":        "پوشه معتبر انتخاب کنید!",
 		"preparing":              "آماده‌سازی: %s...",
+		"extracting_pages":       "استخراج صفحه %d از %d...",
 		"processing_single":      "پردازش پوشه تکی...",
 		"processing_multi":       "پردازش %s - %d/%d...",
 		"enhancer_missing":       "فایل هوش مصنوعی یافت نشد! مطمئن شوید 'realesrgan-ncnn-vulkan.exe' در پوشه 'up-model' است.",
@@ -907,6 +909,19 @@ func (a *App) FolderName(path string) string {
 	return filepath.Base(path)
 }
 
+// pdfPageCount reads a page count with the shell's renderer when it has one,
+// so a phone never has to start the WebAssembly engine just to label a file.
+func (a *App) pdfPageCount(path string) (int, error) {
+	if renderer, ok := a.host.(PDFRenderer); ok {
+		pages, err := renderer.OpenPDF(path)
+		if err == nil {
+			renderer.ClosePDF(path)
+		}
+		return pages, err
+	}
+	return archive.CountPDFPages(path)
+}
+
 // InspectDirectory provides fast pre-flight analysis of a directory or archive file.
 func (a *App) InspectDirectory(path string) map[string]interface{} {
 	cleanPath := strings.TrimSpace(path)
@@ -922,7 +937,7 @@ func (a *App) InspectDirectory(path string) map[string]interface{} {
 	if !fi.IsDir() {
 		extLower := strings.ToLower(filepath.Ext(cleanPath))
 		if extLower == ".pdf" {
-			count, err := archive.CountPDFPages(cleanPath)
+			count, err := a.pdfPageCount(cleanPath)
 			status := "ok"
 			if err != nil {
 				status = "error"
@@ -992,7 +1007,7 @@ func (a *App) InspectDirectory(path string) map[string]interface{} {
 			}
 			ext := strings.ToLower(filepath.Ext(entry.Name()))
 			if ext == ".pdf" {
-				count, err := archive.CountPDFPages(fullPath)
+				count, err := a.pdfPageCount(fullPath)
 				if err == nil && count > 0 {
 					validFolders++
 				}
@@ -1054,6 +1069,30 @@ func (a *App) endRun() {
 	a.execJS("stopTimer();")
 }
 
+// extractPDFWithRenderer turns a chapter PDF into page images through the
+// shell's own renderer, reporting each page as it lands. The WebAssembly
+// engine stays the desktop path.
+func (a *App) extractPDFWithRenderer(renderer PDFRenderer, path, tempRoot, lang string, targetWidth int, checkState func() error) (string, error) {
+	pages, err := renderer.OpenPDF(path)
+	if err != nil {
+		return "", err
+	}
+	defer renderer.ClosePDF(path)
+	if pages < 1 || pages > archive.MaxArchiveFiles {
+		return "", fmt.Errorf("PDF page count must be between 1 and %d", archive.MaxArchiveFiles)
+	}
+	return archive.ExtractPDFWithPages(path, tempRoot, pages, func(index int, outputPath string) error {
+		// The page number is announced before it is drawn, so a slow page still
+		// tells the user which one is being worked on instead of looking stuck.
+		a.changeStatusOnly(getMsg("extracting_pages", lang, index+1, pages))
+		if err := renderer.RenderPDFPage(path, index, outputPath, targetWidth); err != nil {
+			return err
+		}
+		a.changeProgress(float64(index+1) / float64(pages) * 100)
+		return nil
+	}, checkState)
+}
+
 // runJob processes one input (a folder, a parent of chapter folders, or a
 // ZIP/CBZ/PDF file) with the given settings and reports the outcome. It drives
 // the progress UI but leaves the idle/processing button state to its caller.
@@ -1089,6 +1128,15 @@ func (a *App) runJob(params map[string]interface{}, inQueue bool) queue.Result {
 
 	originalInputPath := dirAddress
 
+	// The PDF renderer rasterises pages at the width they will be sliced to,
+	// so a phone does not pay for a resolution it immediately throws away.
+	pdfTargetWidth := int(getFloatOrInt(params["width"], 800))
+	if pdfTargetWidth < 10 {
+		pdfTargetWidth = 10
+	} else if pdfTargetWidth > 30000 {
+		pdfTargetWidth = 30000
+	}
+
 	// Handle direct ZIP/CBZ/PDF input file
 	fi, err := os.Stat(dirAddress)
 	if err != nil {
@@ -1110,7 +1158,12 @@ func (a *App) runJob(params map[string]interface{}, inQueue bool) queue.Result {
 				return failed(err.Error())
 			}
 			archive.RegisterTempDir(tempRoot)
-			extracted, err := archive.ExtractInputFile(dirAddress, tempRoot, checkState)
+			var extracted string
+			if renderer, ok := a.host.(PDFRenderer); ok && extLower == ".pdf" {
+				extracted, err = a.extractPDFWithRenderer(renderer, dirAddress, tempRoot, lang, pdfTargetWidth, checkState)
+			} else {
+				extracted, err = archive.ExtractInputFile(dirAddress, tempRoot, checkState)
+			}
 			if err != nil || extracted == "" {
 				errMsg := getMsg("error_no_images", lang)
 				if err != nil {
