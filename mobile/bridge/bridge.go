@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"runtime"
 	"runtime/debug"
 	"sync"
 
@@ -37,6 +38,7 @@ type mobileConfig struct {
 	AVIFBudget      int64  `json:"avif_budget"`
 	WorkerCeiling   int    `json:"worker_ceiling"`
 	MemoryLimitMB   int    `json:"memory_limit_mb"`
+	CPUCount        int    `json:"cpu_count"`
 	ExeDir          string `json:"exe_dir"`
 	ModelsDir       string `json:"models_dir"`
 	GPUName         string `json:"gpu_name"`
@@ -94,6 +96,19 @@ func Start(callbacks Callbacks, dataDir string, cacheDir string, configJSON stri
 	pipeline.SetWorkerCeiling(config.WorkerCeiling)
 	if config.MemoryLimitMB > 0 {
 		debug.SetMemoryLimit(int64(config.MemoryLimitMB) << 20)
+	}
+
+	// The page renders on the same chip as the engine. Left alone, the Go
+	// scheduler and the resize library spread across every core and the web
+	// view only gets whatever the scheduler hands it, which turns a running job
+	// into a slideshow. Reserving two cores for the page keeps scrolling and
+	// the progress bar smooth at a small cost in throughput.
+	if config.CPUCount > 1 {
+		gomax := config.CPUCount - 2
+		if gomax < 2 {
+			gomax = 2
+		}
+		runtime.GOMAXPROCS(gomax)
 	}
 
 	// The shell unpacks the Real-ESRGAN binary and models before starting the

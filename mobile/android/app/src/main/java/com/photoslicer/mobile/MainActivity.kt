@@ -241,7 +241,7 @@ class MainActivity : Activity() {
         val totalRamMb = info.totalMem / (1024L * 1024L)
         return """{"max_stitch_pixels":$stitch,"avif_budget":$avif,""" +
             """"worker_ceiling":$cappedWorkers,"memory_limit_mb":$memoryLimitMb,""" +
-            """"exe_dir":"${applicationInfo.nativeLibraryDir}","models_dir":"$modelsDir",""" +
+            """"cpu_count":$cores,"exe_dir":"${applicationInfo.nativeLibraryDir}","models_dir":"$modelsDir",""" +
             """"gpu_name":"$gpu","vulkan_compute":$vulkan,"total_ram_mb":$totalRamMb}"""
     }
 

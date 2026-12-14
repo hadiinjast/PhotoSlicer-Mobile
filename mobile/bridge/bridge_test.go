@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -110,6 +111,26 @@ func TestStartPointsTempAtTheCacheDirectory(t *testing.T) {
 		t.Fatalf("temp dir: %v", err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
+}
+
+// A phone renders the page and runs the engine on the same cores. Two of them
+// have to stay free for the web view or a running job turns scrolling into a
+// slideshow, so Start trims the scheduler to the configured count.
+func TestStartReservesTwoCoresForThePage(t *testing.T) {
+	cb := newFakeCallbacks()
+	previous := runtime.GOMAXPROCS(0)
+	dataDir := t.TempDir()
+	Start(cb, dataDir, filepath.Join(dataDir, "cache"), `{"cpu_count":6}`)
+	t.Cleanup(func() {
+		mu.Lock()
+		current = nil
+		mu.Unlock()
+		runtime.GOMAXPROCS(previous)
+	})
+
+	if got := runtime.GOMAXPROCS(0); got != 4 {
+		t.Fatalf("GOMAXPROCS = %d, want 4", got)
+	}
 }
 
 // call runs a request the way the shell does and returns the reply envelope.

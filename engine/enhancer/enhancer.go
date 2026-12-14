@@ -469,6 +469,11 @@ func RunRealEsrganAI(
 	// offers. The desktop keeps its fixed 400 px tiles.
 	if runtime.GOOS != "android" {
 		args = append(args, "-t", "400")
+	} else {
+		// One thread per load/process/save stage. The upscaling itself happens
+		// on the GPU; NCNN's CPU pool only feeds it, and on a phone every core
+		// it takes is a frame the page cannot draw.
+		args = append(args, "-j", "1:1:1")
 	}
 	if fi, err := os.Stat(modelsDir); err == nil && fi.IsDir() {
 		args = append(args, "-m", modelsDir)
