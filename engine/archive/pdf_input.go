@@ -113,10 +113,11 @@ func ExtractInputFile(path, extractBaseDir string, checkState func() error) (str
 }
 
 // ExtractPDFWithPages collects a PDF through a platform renderer: the shell
-// reports the page count and writes each page as a PNG to the path it is given.
-// Android uses this because its own PDF renderer runs natively, while the
-// embedded WebAssembly engine has no JIT there. Naming and size limits match
-// the WebAssembly path so the rest of the pipeline cannot tell them apart.
+// reports the page count and writes each page as a JPEG to the path it is
+// given. Android uses this because its own PDF renderer runs natively, while
+// the embedded WebAssembly engine has no JIT there. The JPEG intermediate is
+// several times faster to produce than PNG and is decoded again immediately,
+// so the pipeline gets the same pages without paying for a lossless encode.
 func ExtractPDFWithPages(path, extractBaseDir string, pages int, renderPage func(index int, outputPath string) error, checkState func() error) (output string, err error) {
 	if checkState == nil {
 		checkState = func() error { return nil }
@@ -147,7 +148,7 @@ func ExtractPDFWithPages(path, extractBaseDir string, pages int, renderPage func
 		if err = checkState(); err != nil {
 			return "", err
 		}
-		outPath := filepath.Join(output, fmt.Sprintf("%04d.png", p+1))
+		outPath := filepath.Join(output, fmt.Sprintf("%04d.jpg", p+1))
 		if err = renderPage(p, outPath); err != nil {
 			return "", fmt.Errorf("PDF page %d: %w", p+1, err)
 		}

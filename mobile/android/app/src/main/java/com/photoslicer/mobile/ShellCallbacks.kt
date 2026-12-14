@@ -171,7 +171,7 @@ class ShellCallbacks(private val activity: MainActivity) : Callbacks {
                     val matrix = Matrix().apply { setScale(scale, scale) }
                     page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                     FileOutputStream(outputPath).use { output ->
-                        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, PDF_JPEG_QUALITY, output)) {
                             throw IOException("PDF page could not be encoded")
                         }
                     }
@@ -233,5 +233,6 @@ class ShellCallbacks(private val activity: MainActivity) : Callbacks {
         private const val PDF_RENDER_DPI = 200f
         private const val PDF_MIN_SCALE = 0.5f
         private const val PDF_MAX_PIXELS = 16_000_000.0
+        private const val PDF_JPEG_QUALITY = 95
     }
 }

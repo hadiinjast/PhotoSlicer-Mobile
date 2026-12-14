@@ -1141,13 +1141,17 @@ func (a *App) runJob(params map[string]interface{}, inQueue bool) queue.Result {
 
 	originalInputPath := dirAddress
 
-	// The PDF renderer rasterises pages at the width they will be sliced to,
-	// so a phone does not pay for a resolution it immediately throws away.
-	pdfTargetWidth := int(getFloatOrInt(params["width"], 800))
-	if pdfTargetWidth < 10 {
-		pdfTargetWidth = 10
-	} else if pdfTargetWidth > 30000 {
-		pdfTargetWidth = 30000
+	// A custom slice width is the resolution the pages will be sliced to, so
+	// the renderer can rasterise at that width instead of a fixed DPI. Without
+	// a custom width the pages keep their native resolution, as on desktop.
+	pdfTargetWidth := 0
+	if customWidth, _ := params["custom_width_checked"].(bool); customWidth {
+		pdfTargetWidth = int(getFloatOrInt(params["width"], 800))
+		if pdfTargetWidth < 10 {
+			pdfTargetWidth = 10
+		} else if pdfTargetWidth > 30000 {
+			pdfTargetWidth = 30000
+		}
 	}
 
 	// Handle direct ZIP/CBZ/PDF input file

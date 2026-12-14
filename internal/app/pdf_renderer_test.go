@@ -3,7 +3,7 @@ package app
 import (
 	"image"
 	"image/color"
-	"image/png"
+	"image/jpeg"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,7 +46,7 @@ func (h *pdfHost) RenderPDFPage(_ string, index int, outputPath string, targetWi
 	if err != nil {
 		return err
 	}
-	if err := png.Encode(file, img); err != nil {
+	if err := jpeg.Encode(file, img, &jpeg.Options{Quality: 95}); err != nil {
 		file.Close()
 		return err
 	}
@@ -76,7 +76,7 @@ func TestStartExtractsPDFThroughHostRenderer(t *testing.T) {
 		"directory": input, "save_next_to_source": true, "output_suffix": " [Processed]",
 		"save_format": "PNG", "save_quality": float64(95), "no_stitch_checked": true,
 		"height_limit": float64(1000), "thread_count": float64(1), "filename_digits": float64(3),
-		"width": float64(800),
+		"width": float64(800), "custom_width_checked": true,
 	})
 	deadline := time.Now().Add(30 * time.Second)
 	for atomic.LoadInt32(&a.isBusy) != 0 && time.Now().Before(deadline) {
@@ -131,5 +131,38 @@ func TestStartExtractsPDFThroughHostRenderer(t *testing.T) {
 	}
 	if images != 2 {
 		t.Fatalf("output images = %d, want 2", images)
+	}
+}
+
+// Without a custom width the pages keep their native resolution; passing the
+// default 800 would downscale every page before slicing.
+func TestStartRendersPDFAtNativeWidthWithoutCustomWidth(t *testing.T) {
+	root := t.TempDir()
+	host := &pdfHost{pages: 1, outputDir: root}
+	a := NewApp(host)
+	a.settingsPathOverride = filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(a.settingsPathOverride, []byte(`{"language":"en"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	input := filepath.Join(root, "chapter.pdf")
+	if err := os.WriteFile(input, []byte("%PDF-1.4\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	a.Start(map[string]interface{}{
+		"directory": input, "save_next_to_source": true, "output_suffix": " [Processed]",
+		"save_format": "JPG", "save_quality": float64(95), "no_stitch_checked": true,
+		"height_limit": float64(1000), "thread_count": float64(1), "filename_digits": float64(3),
+		"width": float64(800),
+	})
+	deadline := time.Now().Add(30 * time.Second)
+	for atomic.LoadInt32(&a.isBusy) != 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if atomic.LoadInt32(&a.isBusy) != 0 {
+		t.Fatal("PDF processing did not finish")
+	}
+	if len(host.targets) != 1 || host.targets[0] != 0 {
+		t.Fatalf("render target widths = %v, want [0]", host.targets)
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"image/draw"
 	"image/jpeg"
 	_ "image/png"
 	"io"
@@ -256,11 +255,10 @@ func loadImageAsJpegBytes(path string) ([]byte, int, int, string, error) {
 		return buf.Bytes(), w, h, "/DeviceGray", nil
 	}
 
-	rgba := image.NewRGBA(image.Rect(0, 0, w, h))
-	draw.Draw(rgba, rgba.Bounds(), img, b.Min, draw.Src)
-
+	// EncodeImage uses the fast JPEG encoder and flattens any transparency
+	// onto white, matching how the rest of the engine writes pages.
 	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, rgba, &jpeg.Options{Quality: 95}); err != nil {
+	if err := imageio.EncodeImage(&buf, img, "JPG", 95); err != nil {
 		return nil, 0, 0, "", err
 	}
 
