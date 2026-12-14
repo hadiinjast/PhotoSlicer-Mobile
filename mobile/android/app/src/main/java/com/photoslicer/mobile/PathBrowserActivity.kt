@@ -3,6 +3,7 @@ package com.photoslicer.mobile
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
@@ -31,6 +32,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlin.math.max
 
 /**
@@ -50,9 +52,22 @@ class PathBrowserActivity : Activity() {
     private lateinit var adapter: EntryAdapter
 
     private var current: File = Environment.getExternalStorageDirectory()
-    private var entries: List<File> = emptyList()
+    private var entries: List<Entry> = emptyList()
     private var delivered = false
     private var askedForStorage = false
+
+    // Listing a folder stats every child, which is disk work a phone should not
+    // do on the UI thread: a 400-file chapter folder froze the list for a beat
+    // on the way in and again on every scroll that bound a row.
+    private val listExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "path-browser-list").apply { isDaemon = true }
+    }
+    private var listingToken = 0
+    private var listingInFlight = false
+
+    // One row as the list needs it. Everything that costs a syscall or a
+    // formatter call is read once, in the background, and not per bind.
+    private data class Entry(val file: File, val isDirectory: Boolean, val subtitle: String)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -182,21 +197,42 @@ class PathBrowserActivity : Activity() {
         if (!directory.isDirectory) return
         current = directory
         pathView.text = shortPath(directory)
-        val children = directory.listFiles()
-        entries = listEntries(children)
+
+        // The old folder's rows go at once; the new list arrives a frame or two
+        // later instead of the UI thread standing still while the card is read.
+        val token = ++listingToken
+        listingInFlight = true
+        entries = emptyList()
         adapter.notifyDataSetChanged()
-        // A folder that holds nothing the browser shows leaves the adapter
-        // empty, and ListView still asks it for row 0 while resetting the
-        // scroll position.
-        if (entries.isNotEmpty()) listView.setSelection(0)
-        if (children == null) askForStorage()
+
+        listExecutor.execute {
+            val children = directory.listFiles()
+            val listed = listEntries(children)
+            runOnUiThread {
+                if (token != listingToken || isFinishing || isDestroyed) return@runOnUiThread
+                listingInFlight = false
+                entries = listed
+                adapter.notifyDataSetChanged()
+                // A folder that holds nothing the browser shows leaves the
+                // adapter empty, and ListView still asks it for row 0 while
+                // resetting the scroll position.
+                if (entries.isNotEmpty()) listView.setSelection(0)
+                if (children == null) askForStorage()
+            }
+        }
     }
 
     override fun onResume() {
         super.onResume()
         // Coming back from the settings screen, the folder that could not be
         // listed before is readable now.
-        if (entries.isEmpty()) navigate(current)
+        if (entries.isEmpty() && !listingInFlight) navigate(current)
+    }
+
+    override fun onDestroy() {
+        listingToken++
+        listExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     // Without all-files access an Android 11+ phone hides every folder the
@@ -224,29 +260,39 @@ class PathBrowserActivity : Activity() {
             .show()
     }
 
-    private fun listEntries(children: Array<File>?): List<File> {
+    private fun listEntries(children: Array<File>?): List<Entry> {
         if (children == null) return emptyList()
-        val folders = ArrayList<File>()
-        val files = ArrayList<File>()
+        val dateFormat = SimpleDateFormat("d MMM yyyy", Locale.getDefault())
+        val folders = ArrayList<Entry>()
+        val files = ArrayList<Entry>()
         for (child in children) {
             if (child.name.startsWith(".")) continue
-            if (child.isDirectory) {
-                folders.add(child)
+            val isDirectory = child.isDirectory
+            val entry = Entry(
+                file = child,
+                isDirectory = isDirectory,
+                subtitle = if (isDirectory) getString(R.string.browser_folder) else describeFile(child, dateFormat)
+            )
+            if (isDirectory) {
+                folders.add(entry)
                 continue
             }
             when (mode) {
                 MODE_FILE -> {
                     if (extensions.isEmpty() || extensions.any { child.name.lowercase(Locale.ROOT).endsWith(".$it") }) {
-                        files.add(child)
+                        files.add(entry)
                     }
                 }
-                MODE_REVEAL -> files.add(child)
+                MODE_REVEAL -> files.add(entry)
             }
         }
-        folders.sortBy { it.name.lowercase(Locale.ROOT) }
-        files.sortBy { it.name.lowercase(Locale.ROOT) }
+        folders.sortBy { it.file.name.lowercase(Locale.ROOT) }
+        files.sortBy { it.file.name.lowercase(Locale.ROOT) }
         return folders + files
     }
+
+    private fun describeFile(file: File, dateFormat: SimpleDateFormat): String =
+        "${dateFormat.format(Date(file.lastModified()))} · ${readableSize(file.length())}"
 
     private fun shortPath(directory: File): String {
         val root = Environment.getExternalStorageDirectory().path
@@ -255,11 +301,12 @@ class PathBrowserActivity : Activity() {
     }
 
     private inner class EntryAdapter : BaseAdapter() {
-        private val dateFormat = SimpleDateFormat("d MMM yyyy", Locale.getDefault())
+        private val folderTint = ColorStateList.valueOf(color(R.color.browser_accent))
+        private val fileTint = ColorStateList.valueOf(color(R.color.browser_text_dim))
 
         override fun getCount(): Int = entries.size
 
-        override fun getItem(position: Int): File = entries[position]
+        override fun getItem(position: Int): Entry = entries[position]
 
         // Position is enough: the rows carry no stable identity, and ListView
         // asks for this even when the folder on screen is empty.
@@ -273,54 +320,48 @@ class PathBrowserActivity : Activity() {
             val name = texts.getChildAt(0) as TextView
             val subtitle = texts.getChildAt(1) as TextView
 
-            val isFolder = entry.isDirectory
-            icon.setImageResource(if (isFolder) R.drawable.ic_folder else R.drawable.ic_file)
-            icon.imageTintList = android.content.res.ColorStateList.valueOf(
-                color(if (isFolder) R.color.browser_accent else R.color.browser_text_dim)
-            )
-            name.text = entry.name
-            name.setTextColor(color(R.color.browser_text))
-            subtitle.text = if (isFolder) getString(R.string.browser_folder) else describeFile(entry)
-            subtitle.setTextColor(color(R.color.browser_text_dim))
-            subtitle.visibility = View.VISIBLE
+            icon.setImageResource(if (entry.isDirectory) R.drawable.ic_folder else R.drawable.ic_file)
+            icon.imageTintList = if (entry.isDirectory) folderTint else fileTint
+            name.text = entry.file.name
+            subtitle.text = entry.subtitle
             row.setOnClickListener { onEntry(entry) }
             return row
         }
 
-        private fun describeFile(file: File): String = "${dateFormat.format(Date(file.lastModified()))} · ${readableSize(file.length())}"
-    }
-
-    private fun buildRow(): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            isClickable = true
-            setBackgroundResource(R.drawable.bg_touch_target)
+        private fun buildRow(): LinearLayout {
+            val row = LinearLayout(this@PathBrowserActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                isClickable = true
+                setBackgroundResource(R.drawable.bg_touch_target)
+            }
+            row.addView(ImageView(this@PathBrowserActivity).apply {
+                setPadding(0, 0, 0, 0)
+            }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(14) })
+            val texts = LinearLayout(this@PathBrowserActivity).apply { orientation = LinearLayout.VERTICAL }
+            texts.addView(TextView(this@PathBrowserActivity).apply {
+                textSize = 15f
+                setTextColor(color(R.color.browser_text))
+                setSingleLine(true)
+                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            })
+            texts.addView(TextView(this@PathBrowserActivity).apply {
+                textSize = 12f
+                setTextColor(color(R.color.browser_text_dim))
+                setSingleLine(true)
+            })
+            row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            return row
         }
-        row.addView(ImageView(this).apply {
-            setPadding(0, 0, 0, 0)
-        }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(14) })
-        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        texts.addView(TextView(this).apply {
-            textSize = 15f
-            setSingleLine(true)
-            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        })
-        texts.addView(TextView(this).apply {
-            textSize = 12f
-            setSingleLine(true)
-        })
-        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        return row
     }
 
-    private fun onEntry(entry: File) {
+    private fun onEntry(entry: Entry) {
         when {
-            entry.isDirectory -> navigate(entry)
-            mode == MODE_FILE -> finishWith(entry.path)
-            mode == MODE_REVEAL -> Share.openFile(this, entry)
+            entry.isDirectory -> navigate(entry.file)
+            mode == MODE_FILE -> finishWith(entry.file.path)
+            mode == MODE_REVEAL -> Share.openFile(this, entry.file)
         }
     }
 
