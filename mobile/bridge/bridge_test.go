@@ -83,6 +83,12 @@ func (f *fakeCallbacks) DefaultOutputDir() string {
 	return f.output
 }
 
+func (f *fakeCallbacks) OpenPDF(string) (int, error) { return 0, nil }
+
+func (f *fakeCallbacks) RenderPDFPage(string, int, string, int) error { return nil }
+
+func (f *fakeCallbacks) ClosePDF(string) {}
+
 // startTestApp starts the bridge and clears it when the test ends.
 func startTestApp(t *testing.T, cb *fakeCallbacks) string {
 	t.Helper()

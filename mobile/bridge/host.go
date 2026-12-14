@@ -84,6 +84,28 @@ func (h *mobileHost) DefaultOutputDir() string {
 	return h.cb.DefaultOutputDir()
 }
 
+// The platform PDF renderer is native, so the engine's WebAssembly copy is
+// never started for input on Android. See app.PDFRenderer.
+func (h *mobileHost) OpenPDF(path string) (int, error) {
+	if h.cb == nil {
+		return 0, nil
+	}
+	return h.cb.OpenPDF(path)
+}
+
+func (h *mobileHost) RenderPDFPage(path string, index int, outputPath string, targetWidth int) error {
+	if h.cb == nil {
+		return nil
+	}
+	return h.cb.RenderPDFPage(path, index, outputPath, targetWidth)
+}
+
+func (h *mobileHost) ClosePDF(path string) {
+	if h.cb != nil {
+		h.cb.ClosePDF(path)
+	}
+}
+
 func fileKindName(kind app.FileKind) string {
 	switch kind {
 	case app.FileInput:

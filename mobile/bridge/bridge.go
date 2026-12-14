@@ -30,6 +30,11 @@ type Callbacks interface {
 	// DefaultOutputDir is read on every job, so it can follow a permission
 	// change without restarting the engine.
 	DefaultOutputDir() string
+	// OpenPDF starts a PDF with the platform renderer and returns its page
+	// count. RenderPDFPage writes one page; ClosePDF releases the document.
+	OpenPDF(path string) (int, error)
+	RenderPDFPage(path string, index int, outputPath string, targetWidth int) error
+	ClosePDF(path string)
 }
 
 // mobileConfig carries the device tier the shell measured at startup.

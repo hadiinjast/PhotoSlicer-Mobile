@@ -3,15 +3,25 @@ package com.photoslicer.mobile
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.webkit.WebView
 import com.photoslicer.gobridge.bridge.Callbacks
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * The Android half of the engine's host: web view scripts, pickers, saving,
@@ -23,6 +33,12 @@ class ShellCallbacks(private val activity: MainActivity) : Callbacks {
 
     private val main = Handler(Looper.getMainLooper())
     private var webView: WebView? = null
+
+    // The platform PDF renderer is used from the worker that runs the job, so
+    // the open documents are guarded instead of being tied to the main thread.
+    private val pdfLock = Any()
+    private val pdfDocs = HashMap<String, PdfRenderer>()
+    private val pdfFiles = HashMap<String, ParcelFileDescriptor>()
 
     @Volatile
     private var detached = false
@@ -122,6 +138,76 @@ class ShellCallbacks(private val activity: MainActivity) : Callbacks {
 
     override fun defaultOutputDir(): String = activity.defaultOutputDir()
 
+    // The system's own PDF renderer is native, so a chapter opens immediately
+    // even though the engine's embedded renderer needs a JIT Android hides.
+    override fun openPDF(path: String): Long {
+        synchronized(pdfLock) {
+            closePDFLocked(path)
+            val file = File(path)
+            if (!file.isFile) throw IOException("PDF not found")
+            val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            try {
+                val renderer = PdfRenderer(descriptor)
+                pdfDocs[path] = renderer
+                pdfFiles[path] = descriptor
+                return renderer.pageCount.toLong()
+            } catch (error: Exception) {
+                descriptor.close()
+                throw error
+            }
+        }
+    }
+
+    override fun renderPDFPage(path: String, index: Long, outputPath: String, targetWidth: Long) {
+        synchronized(pdfLock) {
+            val renderer = pdfDocs[path] ?: throw IOException("PDF is not open")
+            renderer.openPage(index.toInt()).use { page ->
+                val scale = renderScale(page.width, page.height, targetWidth)
+                val width = max(1, (page.width * scale).roundToInt())
+                val height = max(1, (page.height * scale).roundToInt())
+                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                try {
+                    bitmap.eraseColor(Color.WHITE)
+                    val matrix = Matrix().apply { setScale(scale, scale) }
+                    page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    FileOutputStream(outputPath).use { output ->
+                        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                            throw IOException("PDF page could not be encoded")
+                        }
+                    }
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        }
+    }
+
+    override fun closePDF(path: String) {
+        synchronized(pdfLock) { closePDFLocked(path) }
+    }
+
+    private fun closePDFLocked(path: String) {
+        pdfDocs.remove(path)?.close()
+        pdfFiles.remove(path)?.close()
+    }
+
+    // Pages are rasterised at the width they will be sliced to, then capped so
+    // a very long page cannot ask for a bitmap larger than the phone can hold.
+    private fun renderScale(width: Int, height: Int, targetWidth: Long): Float {
+        if (width <= 0 || height <= 0) throw IOException("invalid PDF page size")
+        val nativeScale = PDF_RENDER_DPI / 72f
+        var scale = if (targetWidth > 0) {
+            (targetWidth.toFloat() / width).coerceIn(PDF_MIN_SCALE, nativeScale)
+        } else {
+            nativeScale
+        }
+        val pixels = width.toDouble() * height.toDouble() * scale * scale
+        if (pixels > PDF_MAX_PIXELS) {
+            scale *= sqrt(PDF_MAX_PIXELS / pixels).toFloat()
+        }
+        return scale
+    }
+
     // browse opens the shell's file browser and waits for it. Only one browser
     // can be open at a time; a second request while one is up is refused.
     private fun browse(mode: String, suggestedName: String?, extensions: Array<String>?): String {
@@ -141,5 +227,11 @@ class ShellCallbacks(private val activity: MainActivity) : Callbacks {
             activity.rememberBrowseDir(if (File(path).isDirectory) path else File(path).parent)
         }
         return path
+    }
+
+    companion object {
+        private const val PDF_RENDER_DPI = 200f
+        private const val PDF_MIN_SCALE = 0.5f
+        private const val PDF_MAX_PIXELS = 16_000_000.0
     }
 }
