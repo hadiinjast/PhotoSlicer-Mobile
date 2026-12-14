@@ -34,6 +34,13 @@ class ShellCallbacks(private val activity: MainActivity) : Callbacks {
     private val main = Handler(Looper.getMainLooper())
     private var webView: WebView? = null
 
+    // The engine reports progress once per slice, which is far more often than
+    // a phone can show it. Scripts are queued on the main thread and sent as
+    // one evaluateJavascript call per frame-ish window instead of one per
+    // update, so a long job cannot flood the web view's message queue.
+    private val pendingScripts = StringBuilder()
+    private var flushScheduled = false
+
     // The platform PDF renderer is used from the worker that runs the job, so
     // the open documents are guarded instead of being tied to the main thread.
     private val pdfLock = Any()
@@ -53,10 +60,29 @@ class ShellCallbacks(private val activity: MainActivity) : Callbacks {
     }
 
     override fun emit(js: String) {
-        if (detached) return
+        if (detached || js.isEmpty()) return
         main.post {
-            if (!detached) webView?.evaluateJavascript(js, null)
+            if (detached) return@post
+            pendingScripts.append(js)
+            if (!js.trimEnd().endsWith(";")) pendingScripts.append(';')
+            pendingScripts.append('\n')
+            if (pendingScripts.length >= JS_BATCH_LIMIT) {
+                flushScripts()
+            } else if (!flushScheduled) {
+                flushScheduled = true
+                main.postDelayed({ flushScripts() }, JS_FLUSH_MS)
+            }
         }
+    }
+
+    // flushScripts runs on the main thread with the queue intact, so updates
+    // keep their order and only the newest state of each element is painted.
+    private fun flushScripts() {
+        flushScheduled = false
+        if (pendingScripts.isEmpty()) return
+        val batch = pendingScripts.toString()
+        pendingScripts.setLength(0)
+        if (!detached) webView?.evaluateJavascript(batch, null)
     }
 
     // reject answers a call that never reached the engine, so the page's
@@ -234,5 +260,7 @@ class ShellCallbacks(private val activity: MainActivity) : Callbacks {
         private const val PDF_MIN_SCALE = 0.5f
         private const val PDF_MAX_PIXELS = 16_000_000.0
         private const val PDF_JPEG_QUALITY = 95
+        private const val JS_FLUSH_MS = 40L
+        private const val JS_BATCH_LIMIT = 48_000
     }
 }

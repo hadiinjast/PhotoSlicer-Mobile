@@ -1098,20 +1098,30 @@ html[data-platform="mobile"] .version-badge.has-update::after,
 html[data-platform="mobile"] .version-badge .update-badge-icon,
 html[data-platform="mobile"] .version-badge .update-pulse-ring,
 html[data-platform="mobile"] .version-badge .update-pulse-dot,
-html[data-platform="mobile"] .progress-track::before {
+html[data-platform="mobile"] .progress-fill,
+html[data-platform="mobile"] .progress-fill::before,
+html[data-platform="mobile"] .progress-fill::after,
+html[data-platform="mobile"] .progress-track::before,
+html[data-platform="mobile"] .progress-track.is-empty::after {
     animation: none;
 }
 
 /* Blurred panels recompute the blur behind them whenever anything over or
-   under them moves; the surfaces stay, the blur does not. */
-html[data-platform="mobile"] .modal-overlay,
-html[data-platform="mobile"] .status-pill,
-html[data-platform="mobile"] .preset-open-btn,
-html[data-platform="mobile"] .about-hero-card,
-html[data-platform="mobile"] .folder-wrapper .floating-label,
-html[data-platform="mobile"] .select-menu {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+   under them moves; the surfaces stay, the blur does not. Every other
+   backdrop blur in the desktop sheet is turned off here too. */
+html[data-platform="mobile"] *,
+html[data-platform="mobile"] *::before,
+html[data-platform="mobile"] *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+
+/* The desktop sheet glows icons and headings with drop-shadow filters, which
+   the web view rasterises into separate bitmaps and refreshes while the page
+   scrolls. Colours, borders and the opacity of disabled controls carry the
+   same look without that pass. */
+html[data-platform="mobile"] * {
+    filter: none !important;
 }
 
 /* Dialogs and dropdowns open instead of fading in: the surface is already
