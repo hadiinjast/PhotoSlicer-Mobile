@@ -41,6 +41,9 @@ import androidx.webkit.WebViewFeature
 import com.photoslicer.gobridge.bridge.Bridge
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.min
 
@@ -52,12 +55,23 @@ class MainActivity : Activity() {
     private lateinit var prefs: SharedPreferences
 
     private val main = Handler(Looper.getMainLooper())
-    private var bootstrapped = false
     private var jobServiceRunning = false
     private var askedForStorage = false
 
+    // onPageFinished and the engine thread race; the boot waits here.
+    private val pageReady = CountDownLatch(1)
+    // Model extraction and the device probe are disk and driver work; they run
+    // behind the page instead of in front of it.
+    private val engineInit = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "engine-start").apply { isDaemon = true }
+    }
+
     private val jobWatcher = object : Runnable {
         override fun run() {
+            if (!api.isReady) {
+                main.postDelayed(this, JOB_POLL_MS)
+                return
+            }
             val busy = Bridge.busy()
             if (busy != jobServiceRunning) {
                 jobServiceRunning = busy
@@ -96,12 +110,30 @@ class MainActivity : Activity() {
 
         webView.addJavascriptInterface(api, "AndroidBridge")
 
-        // The engine is ready before the page asks for anything; the page only
-        // reaches it once its own scripts have run.
-        val modelsDir = prepareEnhancerModels()
-        Bridge.start(shell, filesDir.absolutePath, cacheDir.absolutePath, deviceConfig(modelsDir))
-
+        // The page loads first and the engine comes up behind it. Bringing the
+        // Go runtime and the device probe up before the load kept the web view
+        // from starting on the assets for a fifth of a second; calls that arrive
+        // before the engine is ready wait for it instead of failing.
         webView.loadUrl("https://appassets.androidplatform.net/assets/index.html")
+        engineInit.execute {
+            try {
+                val modelsDir = prepareEnhancerModels()
+                Bridge.start(shell, filesDir.absolutePath, cacheDir.absolutePath, deviceConfig(modelsDir))
+            } catch (error: Throwable) {
+                Log.e(TAG, "engine start failed", error)
+            } finally {
+                api.markReady()
+            }
+            // The controller's boot lands in the page's own elements, so it
+            // waits for the page as well as the engine.
+            if (pageReady.await(PAGE_WAIT_SECONDS, TimeUnit.SECONDS)) {
+                try {
+                    Bridge.boot()
+                } catch (error: Throwable) {
+                    Log.e(TAG, "engine boot failed", error)
+                }
+            }
+        }
         main.postDelayed(jobWatcher, JOB_POLL_MS)
     }
 
@@ -161,11 +193,9 @@ class MainActivity : Activity() {
             }
 
             override fun onPageFinished(view: WebView, url: String) {
-                if (bootstrapped) return
-                bootstrapped = true
-                // The page's own scripts are in place now, so the version and
-                // any early status land in the right elements.
-                Bridge.boot()
+                // The page's own scripts are in place now; the controller's boot
+                // waits on this and is answered from the engine thread.
+                pageReady.countDown()
             }
         }
         view.webChromeClient = object : WebChromeClient() {
@@ -322,6 +352,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         main.removeCallbacks(jobWatcher)
+        engineInit.shutdownNow()
         shell.detach()
         api.shutdown()
         webView.stopLoading()
@@ -429,6 +460,7 @@ class MainActivity : Activity() {
         private const val STORAGE_REQUEST = 1
         private const val NOTIFICATIONS_REQUEST = 2
         private const val JOB_POLL_MS = 1500L
+        private const val PAGE_WAIT_SECONDS = 15L
         private const val BACKGROUND = 0xFF02030A.toInt()
     }
 }
