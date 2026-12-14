@@ -902,14 +902,15 @@ function positionTabIndicator(options) {
     const tabsContainer = document.querySelector('.tabs');
     const activeTab = document.querySelector('.tab.active');
     if (!tabsContainer || !activeTab) return;
+    const mobile = document.documentElement.getAttribute('data-platform') === 'mobile';
     const left = activeTab.offsetLeft;
-    if (options && options.travel && _indicatorLeft !== null && Math.abs(left - _indicatorLeft) > 2) {
+    if (!mobile && options && options.travel && _indicatorLeft !== null && Math.abs(left - _indicatorLeft) > 2) {
         pulseStretch(tabsContainer.querySelector('.tab-indicator'));
     }
     _indicatorLeft = left;
     tabsContainer.style.setProperty('--tab-indicator-left', left + 'px');
     tabsContainer.style.setProperty('--tab-indicator-width', activeTab.offsetWidth + 'px');
-    if (typeof window.refreshTabHoverGlass === 'function') window.refreshTabHoverGlass();
+    if (!mobile && typeof window.refreshTabHoverGlass === 'function') window.refreshTabHoverGlass();
 }
 
 // Tab widths follow their content (fonts finishing loading, the Queue badge
@@ -2478,6 +2479,9 @@ function hideTooltipPopup() {
 }
 
 function initTooltipSystem() {
+    // Touch has no hover: the synthetic mouseenter from a tap would leave the
+    // tooltip sitting over the controls until the next tap elsewhere.
+    if (document.documentElement.getAttribute('data-platform') === 'mobile') return;
     if (!_tooltipPopupEl) {
         _tooltipPopupEl = document.createElement('div');
         _tooltipPopupEl.id = 'custom-tooltip-popup';

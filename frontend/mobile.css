@@ -15,6 +15,14 @@ html[data-platform="mobile"] {
     --titlebar-h: 44px;
     --action-bar-h: 60px;
     --ui-zoom: 1;
+    /* The desktop transitions run 0.22-0.7s to show off the glass. On a phone
+       that reads as lag, so the tokens resolve to one quick curve here. */
+    --transition-fast: all 0.1s cubic-bezier(0.2, 0, 0, 1);
+    --transition-med: all 0.14s cubic-bezier(0.2, 0, 0, 1);
+    --transition-spring: all 0.14s cubic-bezier(0.2, 0, 0, 1);
+    --transition-slow: all 0.18s cubic-bezier(0.2, 0, 0, 1);
+    overscroll-behavior: none;
+    touch-action: manipulation;
 }
 
 html[data-platform="mobile"] body {
@@ -126,19 +134,15 @@ html[data-platform="mobile"] .tab-content.active {
     min-height: 0;
     padding-right: 0;
     /* A long tab promoted to its own layer is several screens of texture the
-       web view has to hold; only the small fade below animates. */
+       web view has to hold, and a fade on top of the tab switch made every
+       tap look like it was still loading. The new tab appears at once. */
     will-change: auto;
-    animation: mobileTabIn 0.14s ease-out both;
+    animation: none;
 }
 
 html[data-platform="mobile"] .queue-empty {
     flex: 1 1 auto;
     justify-content: center;
-}
-
-@keyframes mobileTabIn {
-    from { opacity: 0.35; }
-    to { opacity: 1; }
 }
 
 html[data-platform="mobile"] .settings-grid {
@@ -300,12 +304,18 @@ html[data-platform="mobile"] .tab {
     gap: 5px;
     letter-spacing: 0;
     /* The pill below is the only selected state on a touch screen. */
-    transition: color 0.18s ease;
+    transition: color 0.12s ease, transform 0.09s cubic-bezier(0.2, 0, 0, 1);
 }
 
 html[data-platform="mobile"] .tab svg {
     width: 15px;
     height: 15px;
+    transition: opacity 0.12s ease, color 0.12s ease;
+}
+
+html[data-platform="mobile"] .tab.active svg {
+    filter: none;
+    transform: none;
 }
 
 [dir="rtl"][data-platform="mobile"] .tab svg {
@@ -317,15 +327,19 @@ html[data-platform="mobile"] .tab-indicator {
     bottom: 3px;
     border-radius: 9px;
     transition:
-        transform 0.34s cubic-bezier(0.3, 1.25, 0.5, 1),
-        width 0.4s cubic-bezier(0.34, 1.3, 0.64, 1),
-        border-color 0.2s ease,
-        box-shadow 0.2s ease;
+        transform 0.16s cubic-bezier(0.2, 0, 0, 1),
+        width 0.16s cubic-bezier(0.2, 0, 0, 1);
     box-shadow:
-        0 0 0 var(--ring) var(--theme-solid),
         inset 0 1px 0 rgba(255, 255, 255, 0.4),
         inset 0 -1px 0 rgba(255, 255, 255, 0.08),
         0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+/* The pill does not stretch on a phone: the squash rode on the same slide
+   and made the switch look slower than it is. */
+html[data-platform="mobile"] .tabs .tab-indicator.is-stretching {
+    --ind-sx: 1;
+    --ind-sy: 1;
 }
 
 /* Tapping a tab focuses its button; the desktop lens would then stay lit next
@@ -525,11 +539,11 @@ html[data-platform="mobile"] .settings-grid .control-card {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
-    padding: 7px 10px;
+    padding: 6px 10px;
     gap: 4px 8px;
     border-radius: 12px;
     min-height: 52px;
-    transition: border-color 0.18s ease, background 0.18s ease;
+    transition: border-color 0.09s ease;
 }
 
 html[data-platform="mobile"] .settings-grid .control-card::after {
@@ -829,6 +843,8 @@ html[data-platform="mobile"] .action-row {
         linear-gradient(180deg, rgba(7, 9, 16, 0.92), #070910 42%);
     border-top: 1px solid rgba(255, 255, 255, 0.07);
     box-shadow: 0 -10px 26px rgba(0, 0, 0, 0.45);
+    transform: translateZ(0);
+    backface-visibility: hidden;
 }
 
 html[data-platform="mobile"] .action-row .start-button,
@@ -874,6 +890,27 @@ html[data-platform="mobile"] .action-row .queue-add-button {
 html[data-platform="mobile"] .action-row .queue-add-button svg {
     width: 15px;
     height: 15px;
+}
+
+html[data-platform="mobile"] .action-row .start-button,
+html[data-platform="mobile"] .action-row .stop-button,
+html[data-platform="mobile"] .action-row .queue-add-button {
+    transition: transform 0.1s cubic-bezier(0.2, 0, 0, 1);
+}
+
+html[data-platform="mobile"] .action-row .start-button:active,
+html[data-platform="mobile"] .action-row .stop-button:active,
+html[data-platform="mobile"] .action-row .queue-add-button:active {
+    transform: scale(0.97);
+}
+
+html[data-platform="mobile"] .start-button::before {
+    display: none;
+}
+
+html[data-platform="mobile"] .start-button.btn-ready:not(:disabled),
+html[data-platform="mobile"] .start-button.btn-ready:not(:disabled)::after {
+    animation: none;
 }
 
 /* ============================================
@@ -943,6 +980,35 @@ html[data-platform="mobile"] .setting-row .toggle-switch {
    Hover does not exist on a phone; Chrome keeps the last hovered row lit after
    a tap, and the desktop lift moves content under the finger.
    ============================================ */
+html[data-platform="mobile"] button,
+html[data-platform="mobile"] .tab,
+html[data-platform="mobile"] label,
+html[data-platform="mobile"] .version-badge,
+html[data-platform="mobile"] .theme-dot,
+html[data-platform="mobile"] .control-card {
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+html[data-platform="mobile"] .preset-open-btn,
+html[data-platform="mobile"] .theme-dot,
+html[data-platform="mobile"] .lang-switch,
+html[data-platform="mobile"] .version-badge,
+html[data-platform="mobile"] .folder-wrapper .icon-btn,
+html[data-platform="mobile"] .checkbox-group label,
+html[data-platform="mobile"] .format-segment label {
+    transition:
+        transform 0.09s cubic-bezier(0.2, 0, 0, 1),
+        border-color 0.09s ease,
+        color 0.09s ease;
+}
+
+html[data-platform="mobile"] .lang-switch:hover,
+html[data-platform="mobile"] .version-badge:hover {
+    transform: none;
+}
+
 html[data-platform="mobile"] .control-card:hover,
 html[data-platform="mobile"] .settings-grid .control-card:hover,
 html[data-platform="mobile"] .status-area:hover,
@@ -964,26 +1030,27 @@ html[data-platform="mobile"] .control-card:active {
         linear-gradient(160deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.02) 60%, transparent 100%);
 }
 
+html[data-platform="mobile"] .preset-open-btn:active,
+html[data-platform="mobile"] .theme-dot:active,
+html[data-platform="mobile"] .lang-switch:active,
+html[data-platform="mobile"] .version-badge:active,
 html[data-platform="mobile"] .folder-wrapper .icon-btn:active,
 html[data-platform="mobile"] .tab:active,
 html[data-platform="mobile"] .checkbox-group label:active,
 html[data-platform="mobile"] .format-segment label:active {
-    transform: scale(0.96);
+    transform: scale(0.94);
 }
 
 html[data-platform="mobile"] .start-button:hover,
 html[data-platform="mobile"] .stop-button:hover {
     transform: none;
+    filter: none;
 }
 
 html[data-platform="mobile"] .start-button:active,
 html[data-platform="mobile"] .stop-button:active {
-    transform: scale(0.985);
+    transform: scale(0.97);
     filter: none;
-}
-
-html[data-platform="mobile"] .start-button:hover::before {
-    background-position: -250% 0;
 }
 
 /* ============================================
@@ -1008,6 +1075,59 @@ html[data-platform="mobile"] .titlebar::before {
     animation: none;
 }
 
+/* The three bars stay on screen through a scroll; without their own layer
+   the web view repaints them under every scroll frame. */
+html[data-platform="mobile"] .titlebar,
+html[data-platform="mobile"] .tabs {
+    transform: translateZ(0);
+    backface-visibility: hidden;
+}
+
+/* Nothing loops on a phone. The busy dots, the step halo, the scan line and
+   the about glow each repainted more than they occupy and kept the
+   compositor and CPU awake while the screen sat still. */
+html[data-platform="mobile"] body.is-processing .status::before,
+html[data-platform="mobile"] [data-state="processing"] #status::before,
+html[data-platform="mobile"] [data-state="paused"] #status::before,
+html[data-platform="mobile"] body.is-processing .activity-item.is-run .activity-mark::after,
+html[data-platform="mobile"] body.is-processing .step.active .step-dot::before,
+html[data-platform="mobile"] body.is-processing .step-line.current::before,
+html[data-platform="mobile"] .status-pill[data-state="processing"] .status-dot,
+html[data-platform="mobile"] .about-img-glow,
+html[data-platform="mobile"] .version-badge.has-update::after,
+html[data-platform="mobile"] .version-badge .update-badge-icon,
+html[data-platform="mobile"] .version-badge .update-pulse-ring,
+html[data-platform="mobile"] .version-badge .update-pulse-dot,
+html[data-platform="mobile"] .progress-track::before {
+    animation: none;
+}
+
+/* Blurred panels recompute the blur behind them whenever anything over or
+   under them moves; the surfaces stay, the blur does not. */
+html[data-platform="mobile"] .modal-overlay,
+html[data-platform="mobile"] .status-pill,
+html[data-platform="mobile"] .preset-open-btn,
+html[data-platform="mobile"] .about-hero-card,
+html[data-platform="mobile"] .folder-wrapper .floating-label,
+html[data-platform="mobile"] .select-menu {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+/* Dialogs and dropdowns open instead of fading in: the surface is already
+   there, so the shorter move is the difference between a tap and a wait. */
+html[data-platform="mobile"] .modal-overlay {
+    transition: opacity 0.16s ease, visibility 0s linear 0.16s;
+}
+
+html[data-platform="mobile"] .modal-overlay[data-open="true"] {
+    transition: opacity 0.16s ease, visibility 0s;
+}
+
+html[data-platform="mobile"] .select-menu {
+    transition: opacity 0.12s ease, transform 0.12s cubic-bezier(0.2, 0, 0, 1), visibility 0.12s;
+}
+
 /* The glass panels keep their colour and borders; the large drop shadow is
    pure GPU work on a phone screen that already fills the space. */
 html[data-platform="mobile"] .container,
@@ -1025,6 +1145,7 @@ html[data-platform="mobile"] .modal {
     max-height: 86vh;
     max-height: 86dvh;
     overflow-y: auto;
+    transition: transform 0.16s cubic-bezier(0.2, 0, 0, 1), border-color 0.16s ease;
 }
 
 html[data-platform="mobile"] .win-btn,
