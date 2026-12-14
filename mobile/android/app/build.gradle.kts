@@ -13,8 +13,8 @@ android {
         applicationId = "com.photoslicer.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 570
-        versionName = "5.7"
+        versionCode = 1
+        versionName = "0.1"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }

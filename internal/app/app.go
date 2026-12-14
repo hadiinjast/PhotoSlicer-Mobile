@@ -150,6 +150,7 @@ func calculateEta(startTime time.Time, currentPercent float64) string {
 
 type App struct {
 	host                 Host
+	version              string
 	settingsMu           sync.Mutex
 	settings             map[string]interface{}
 	settingsPathOverride string
@@ -236,14 +237,24 @@ func NewApp(host Host) *App {
 	}
 	return &App{
 		host:     host,
+		version:  constants.Version,
 		settings: make(map[string]interface{}),
+	}
+}
+
+// SetVersion replaces the version announced to the page. The mobile shell
+// carries its own release number, independent of the desktop build.
+func (a *App) SetVersion(version string) {
+	if version != "" {
+		a.version = version
 	}
 }
 
 // Boot announces the application version to the page. The platform shell calls
 // it once the web view exists, before the frontend asks for settings.
 func (a *App) Boot() {
-	a.execJS(fmt.Sprintf("window.__APP_VERSION__ = '%s'; if (typeof applyAppVersion === 'function') applyAppVersion('%s');", constants.Version, constants.Version))
+	version := a.version
+	a.execJS(fmt.Sprintf("window.__APP_VERSION__ = '%s'; if (typeof applyAppVersion === 'function') applyAppVersion('%s');", version, version))
 	// File drops are registered by the frontend (setupDragAndDrop in script.js):
 	// Wails only resolves dropped file paths on Windows once the JS runtime's
 	// OnFileDrop has installed its drag listeners, which Go's OnFileDrop does not.
@@ -251,7 +262,7 @@ func (a *App) Boot() {
 
 // GetAppVersion returns the current application version string.
 func (a *App) GetAppVersion() string {
-	return constants.Version
+	return a.version
 }
 
 func (a *App) defaultSettings() map[string]interface{} {
@@ -558,7 +569,8 @@ func (a *App) clearSourceDirectory() {
 // AppReady is called when the frontend DOM and Wails runtime are ready.
 func (a *App) AppReady() {
 	a.host.RefreshWindowShape()
-	a.execJS(fmt.Sprintf(`if (typeof applyAppVersion === 'function') applyAppVersion('%s');`, constants.Version))
+	version := a.version
+	a.execJS(fmt.Sprintf(`if (typeof applyAppVersion === 'function') applyAppVersion('%s');`, version))
 	settings := a.loadSettings()
 	lang, _ := settings["language"].(string)
 	if lang == "" {

@@ -55,6 +55,7 @@ const (
 	defaultMaxStitchPixels = 80_000_000
 	defaultAVIFBudget      = 2_000_000
 	defaultWorkerCeiling   = 4
+	appVersion             = "0.1"
 )
 
 var (
@@ -143,6 +144,7 @@ func Start(callbacks Callbacks, dataDir string, cacheDir string, configJSON stri
 		dataDir: dataDir,
 	}
 	a := app.NewApp(host)
+	a.SetVersion(appVersion)
 
 	mu.Lock()
 	current = &bridgeState{app: a, cb: callbacks}

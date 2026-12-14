@@ -8,8 +8,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	"photoslicer/engine/constants"
 )
 
 type fakeCallbacks struct {
@@ -192,7 +190,7 @@ func TestStartAnnouncesTheVersion(t *testing.T) {
 	startTestApp(t, cb)
 
 	scripts := cb.emittedScripts()
-	if len(scripts) == 0 || !strings.Contains(scripts[0], constants.Version) {
+	if len(scripts) == 0 || !strings.Contains(scripts[0], appVersion) {
 		t.Fatalf("expected the version script, got %v", scripts)
 	}
 }
@@ -205,8 +203,8 @@ func TestCallReturnsTheVersion(t *testing.T) {
 	if err := json.Unmarshal(replyResult(t, call(t, cb, "get_app_version", "")), &version); err != nil {
 		t.Fatal(err)
 	}
-	if version != constants.Version {
-		t.Fatalf("version = %q, want %q", version, constants.Version)
+	if version != appVersion {
+		t.Fatalf("version = %q, want %q", version, appVersion)
 	}
 }
 
