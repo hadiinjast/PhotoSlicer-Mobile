@@ -112,6 +112,59 @@ func ExtractInputFile(path, extractBaseDir string, checkState func() error) (str
 	return ExtractImagesFromZip(path, extractBaseDir)
 }
 
+// ExtractPDFWithPages collects a PDF through a platform renderer: the shell
+// reports the page count and writes each page as a PNG to the path it is given.
+// Android uses this because its own PDF renderer runs natively, while the
+// embedded WebAssembly engine has no JIT there. Naming and size limits match
+// the WebAssembly path so the rest of the pipeline cannot tell them apart.
+func ExtractPDFWithPages(path, extractBaseDir string, pages int, renderPage func(index int, outputPath string) error, checkState func() error) (output string, err error) {
+	if checkState == nil {
+		checkState = func() error { return nil }
+	}
+	if pages < 1 || pages > MaxArchiveFiles {
+		return "", fmt.Errorf("PDF page count must be between 1 and %d", MaxArchiveFiles)
+	}
+	if err := checkState(); err != nil {
+		return "", err
+	}
+	root, err := os.MkdirTemp(extractBaseDir, "photoslicer_pdf_")
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		if err != nil {
+			SafeRmtreeTemp(root)
+		}
+	}()
+	// The folder carries the chapter name, as the WebAssembly extraction does,
+	// because the stitched result is named after it.
+	output = filepath.Join(root, sanitizeArchiveComponent(strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))))
+	if err = os.Mkdir(output, 0755); err != nil {
+		return "", err
+	}
+	var totalBytes int64
+	for p := 0; p < pages; p++ {
+		if err = checkState(); err != nil {
+			return "", err
+		}
+		outPath := filepath.Join(output, fmt.Sprintf("%04d.png", p+1))
+		if err = renderPage(p, outPath); err != nil {
+			return "", fmt.Errorf("PDF page %d: %w", p+1, err)
+		}
+		info, statErr := os.Stat(outPath)
+		if statErr != nil {
+			err = statErr
+			return "", err
+		}
+		totalBytes += info.Size()
+		if info.Size() > MaxArchiveFileSizeBytes || totalBytes > MaxArchiveTotalBytes {
+			err = fmt.Errorf("extracted PDF exceeds archive size limits")
+			return "", err
+		}
+	}
+	return output, nil
+}
+
 func extractImagesFromPDF(path, extractBaseDir string, checkState func() error) (output string, err error) {
 	if checkState == nil {
 		checkState = func() error { return nil }
