@@ -2,10 +2,13 @@ package archive
 
 import (
 	"archive/zip"
+	"bytes"
 	"image"
 	"image/color"
 	"image/draw"
 	"image/jpeg"
+	"image/png"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -57,6 +60,60 @@ func TestCreateZipAndCbz(t *testing.T) {
 	fi2, err := os.Stat(cbzOut)
 	if err != nil || fi2.Size() == 0 {
 		t.Fatalf("cbz file invalid or empty")
+	}
+}
+
+func TestCreateZipStoresCompressedImages(t *testing.T) {
+	tempDir := t.TempDir()
+
+	jpgPath := filepath.Join(tempDir, "01.jpg")
+	createSampleJpeg(t, jpgPath, 60, 60)
+	pngPath := filepath.Join(tempDir, "02.png")
+	img := image.NewRGBA(image.Rect(0, 0, 40, 40))
+	draw.Draw(img, img.Bounds(), &image.Uniform{C: color.RGBA{R: 20, G: 160, B: 220, A: 255}}, image.Point{}, draw.Src)
+	pf, err := os.Create(pngPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(pf, img); err != nil {
+		pf.Close()
+		t.Fatal(err)
+	}
+	pf.Close()
+
+	zipOut := filepath.Join(tempDir, "packed.zip")
+	if err := CreateZip(zipOut, []string{jpgPath, pngPath}); err != nil {
+		t.Fatalf("CreateZip failed: %v", err)
+	}
+	r, err := zip.OpenReader(zipOut)
+	if err != nil {
+		t.Fatalf("open created zip: %v", err)
+	}
+	defer r.Close()
+	if len(r.File) != 2 {
+		t.Fatalf("entries = %d, want 2", len(r.File))
+	}
+	sources := map[string]string{"01.jpg": jpgPath, "02.png": pngPath}
+	for _, f := range r.File {
+		if f.Method != zip.Store {
+			t.Errorf("%s method = %d, want Store", f.Name, f.Method)
+		}
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(rc)
+		rc.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := os.ReadFile(sources[f.Name])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("%s content changed after archiving", f.Name)
+		}
 	}
 }
 

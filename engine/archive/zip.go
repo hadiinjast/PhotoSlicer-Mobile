@@ -46,7 +46,7 @@ func CreateZip(outputPath string, files []string) error {
 			return err
 		}
 		header.Name = filepath.Base(file)
-		header.Method = zip.Deflate
+		header.Method = archiveEntryMethod(header.Name)
 
 		writer, err := w.CreateHeader(header)
 		if err != nil {
@@ -81,6 +81,17 @@ func CreateZip(outputPath string, files []string) error {
 
 func CreateCbz(outputPath string, files []string) error {
 	return CreateZip(outputPath, files)
+}
+
+// archiveEntryMethod stores formats that already carry their own compression.
+// Deflating a JPEG, PNG, WebP or AVIF again saves almost nothing and spends
+// CPU proportional to the whole page; only uncompressed inputs are deflated.
+func archiveEntryMethod(name string) uint16 {
+	switch strings.ToLower(strings.TrimPrefix(filepath.Ext(name), ".")) {
+	case "jpg", "jpeg", "jfif", "png", "webp", "avif":
+		return zip.Store
+	}
+	return zip.Deflate
 }
 
 func sanitizeArchiveComponent(component string) string {
