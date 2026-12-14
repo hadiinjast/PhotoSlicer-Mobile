@@ -2,6 +2,11 @@
    tab structure come from styles.css; this file only changes the geometry and
    the parts of the window chrome a phone does not have. */
 
+/* The phone header shows the project mark; the desktop keeps its scissors. */
+.logo-mark {
+    display: none;
+}
+
 html[data-platform="mobile"] {
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -48,11 +53,21 @@ html[data-platform="mobile"] .titlebar-badge {
     width: 25px;
     height: 25px;
     border-radius: 7px;
+    background: linear-gradient(145deg, #1b0b2e 0%, #2c1250 60%, #3d1a70 100%);
+    box-shadow:
+        0 4px 12px rgba(168, 85, 247, 0.35),
+        inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 html[data-platform="mobile"] .titlebar-badge svg {
-    width: 13px;
-    height: 13px;
+    display: none;
+}
+
+html[data-platform="mobile"] .titlebar-badge::before {
+    content: "";
+    width: 17px;
+    height: 17px;
+    background: url(logo-purple.png) center / contain no-repeat;
 }
 
 html[data-platform="mobile"] .titlebar-section {
@@ -158,9 +173,35 @@ html[data-platform="mobile"] .logo-icon {
     width: 36px;
     height: 36px;
     border-radius: 11px;
+    background: linear-gradient(145deg, #1b0b2e 0%, #2c1250 60%, #3d1a70 100%);
     box-shadow:
-        0 6px 18px var(--theme-glow),
-        inset 0 1px 0 rgba(255, 255, 255, 0.4);
+        0 6px 18px rgba(168, 85, 247, 0.42),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+html[data-platform="mobile"] .logo-icon:hover {
+    transform: none;
+}
+
+html[data-platform="mobile"] .logo-icon:active {
+    transform: scale(0.94);
+}
+
+html[data-platform="mobile"] .logo-icon svg {
+    display: none;
+}
+
+html[data-platform="mobile"] .logo-icon .logo-mark {
+    display: block;
+    width: 24px;
+    height: 24px;
+    object-fit: contain;
+    position: relative;
+    z-index: 2;
+}
+
+html[data-platform="mobile"] .logo-spin {
+    animation-duration: 0.5s;
 }
 
 html[data-platform="mobile"] .logo-icon::before {
