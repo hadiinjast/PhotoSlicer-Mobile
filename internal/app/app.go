@@ -1408,20 +1408,32 @@ func (a *App) runJob(params map[string]interface{}, inQueue bool) queue.Result {
 				}
 			} else {
 				exePath := enhancer.FindRealEsrganExecutable("")
-				if exePath == "" {
+				var enhancedDir string
+				var err error
+				if exePath == "" && runtime.GOOS == "android" {
+					a.changeStatusOnly(getMsg("enhancing_fast_run", lang, len(directImages)))
+					enhancedDir, err = enhancer.RunFastEnhancement(dirAddress, threadCount, checkState, func(pct, curr, total int) {
+						a.changeProgress(float64(pct))
+						st := a.getStartTime()
+						elapsed := time.Since(st).Seconds()
+						eta := calculateEta(st, float64(pct))
+						a.changeProgressDetail(curr, total, getMsg("status_denoising", lang), formatDuration(elapsed), eta)
+					})
+				} else if exePath == "" {
 					a.showError(getMsg("enhancer_missing", lang), true)
 					a.changeStatusText(getMsg("enhancing_fail", lang))
 					a.updateStep("ready")
 					return failed(getMsg("enhancer_missing", lang))
+				} else {
+					a.changeStatusOnly(getMsg("enhancing_run", lang, len(directImages)))
+					enhancedDir, err = enhancer.RunRealEsrganAI(exePath, dirAddress, "", checkState, func(pct, curr, total int) {
+						a.changeProgress(float64(pct))
+						st := a.getStartTime()
+						elapsed := time.Since(st).Seconds()
+						eta := calculateEta(st, float64(pct))
+						a.changeProgressDetail(curr, total, getMsg("status_enhancing", lang), formatDuration(elapsed), eta)
+					})
 				}
-				a.changeStatusOnly(getMsg("enhancing_run", lang, len(directImages)))
-				enhancedDir, err := enhancer.RunRealEsrganAI(exePath, dirAddress, "", checkState, func(pct, curr, total int) {
-					a.changeProgress(float64(pct))
-					st := a.getStartTime()
-					elapsed := time.Since(st).Seconds()
-					eta := calculateEta(st, float64(pct))
-					a.changeProgressDetail(curr, total, getMsg("status_enhancing", lang), formatDuration(elapsed), eta)
-				})
 				if err != nil && checkState() == nil && runtime.GOOS == "android" {
 					// A driver can refuse the Vulkan binary while the CPU
 					// enhancer still works; finish the job instead of failing.
@@ -1585,10 +1597,14 @@ func (a *App) runJob(params map[string]interface{}, inQueue bool) queue.Result {
 		if isEnhance && enhanceEngine != "fast" {
 			aiExePath = enhancer.FindRealEsrganExecutable("")
 			if aiExePath == "" {
-				a.showError(getMsg("enhancer_missing", lang), true)
-				a.changeStatusText(getMsg("enhancing_fail", lang))
-				a.updateStep("ready")
-				return failed(getMsg("enhancer_missing", lang))
+				if runtime.GOOS == "android" {
+					enhanceEngine = "fast"
+				} else {
+					a.showError(getMsg("enhancer_missing", lang), true)
+					a.changeStatusText(getMsg("enhancing_fail", lang))
+					a.updateStep("ready")
+					return failed(getMsg("enhancer_missing", lang))
+				}
 			}
 		}
 
