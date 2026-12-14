@@ -130,6 +130,10 @@ class MainActivity : Activity() {
             javaScriptCanOpenWindowsAutomatically = false
             setGeolocationEnabled(false)
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            // Ready the tiles just outside the viewport while the finger is on
+            // the page instead of rasterising them as they appear, which is
+            // what made a fast flick show blank strips for a frame or two.
+            offscreenPreRaster = true
         }
         // The page ships its own palette; the WebView's force-dark must not
         // second-guess it.
