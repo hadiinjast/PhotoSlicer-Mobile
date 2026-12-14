@@ -256,7 +256,7 @@ class ShellCallbacks(private val activity: MainActivity) : Callbacks {
     }
 
     companion object {
-        private const val PDF_RENDER_DPI = 200f
+        private const val PDF_RENDER_DPI = 144f
         private const val PDF_MIN_SCALE = 0.5f
         private const val PDF_MAX_PIXELS = 16_000_000.0
         private const val PDF_JPEG_QUALITY = 95
