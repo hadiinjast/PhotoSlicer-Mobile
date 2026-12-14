@@ -3553,7 +3553,8 @@ function setProgress(pct, instant) {
     if (prText) prText.textContent = Math.round(value) + '%';
 
     _progTarget = value;
-    var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var calm = (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+        || document.documentElement.dataset.platform === 'mobile';
     if (instant || calm) {
         if (_progRaf) cancelAnimationFrame(_progRaf);
         _progRaf = 0;

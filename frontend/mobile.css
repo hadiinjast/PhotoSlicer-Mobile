@@ -7,6 +7,8 @@ html[data-platform="mobile"] {
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --safe-left: env(safe-area-inset-left, 0px);
     --safe-right: env(safe-area-inset-right, 0px);
+    --titlebar-h: 44px;
+    --action-bar-h: 60px;
     --ui-zoom: 1;
 }
 
@@ -20,6 +22,7 @@ html[data-platform="mobile"] body {
     padding-top: calc(var(--titlebar-h) + var(--safe-top));
     padding-bottom: var(--safe-bottom);
     -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
 }
 
 /* The bar is translucent on desktop because only the page background sits
@@ -37,7 +40,37 @@ html[data-platform="mobile"] .titlebar {
 }
 
 html[data-platform="mobile"] .titlebar-start {
-    padding-inline: 14px 8px;
+    padding-inline: 10px 6px;
+    gap: 7px;
+}
+
+html[data-platform="mobile"] .titlebar-badge {
+    width: 25px;
+    height: 25px;
+    border-radius: 7px;
+}
+
+html[data-platform="mobile"] .titlebar-badge svg {
+    width: 13px;
+    height: 13px;
+}
+
+html[data-platform="mobile"] .titlebar-section {
+    font-size: 0.79rem;
+}
+
+html[data-platform="mobile"] .status-pill {
+    height: 26px;
+    min-width: 0;
+    padding: 0 10px;
+    gap: 6px;
+    font-size: 0.7rem;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+html[data-platform="mobile"] .status-dot {
+    width: 6px;
+    height: 6px;
 }
 
 html[data-platform="mobile"] .titlebar-end,
@@ -50,50 +83,144 @@ html[data-platform="mobile"] #main-viewport {
     height: auto;
     min-height: calc(100vh - var(--titlebar-h) - var(--safe-top) - var(--safe-bottom));
     min-height: calc(100dvh - var(--titlebar-h) - var(--safe-top) - var(--safe-bottom));
-    padding: 0 calc(10px + var(--safe-right)) 12px calc(10px + var(--safe-left));
+    padding: 0 calc(8px + var(--safe-right)) 10px calc(8px + var(--safe-left));
     box-sizing: border-box;
 }
 
 html[data-platform="mobile"] .main-content {
     height: auto;
     padding: 0;
-    gap: 12px;
+    gap: 10px;
 }
 
 html[data-platform="mobile"] .container {
     height: auto;
+    min-height: calc(100dvh - var(--titlebar-h) - var(--safe-top) - var(--safe-bottom) - 10px);
     overflow: visible;
-    padding: 14px;
-    gap: 14px;
+    padding: 10px;
+    gap: 10px;
+    border-radius: 16px;
 }
 
-/* Desktop scrolls the inside of the active tab; a phone scrolls the page, so
-   every tab grows with its content instead of clipping it. */
+/* Short tabs (an empty queue) would end halfway down the screen and leave the
+   page background under them. The active tab takes the rest of the frame, so
+   its empty state centres like it does in the desktop window. */
 html[data-platform="mobile"] .tab-content.active {
     overflow: visible;
-    flex: none;
+    flex: 1 1 auto;
     min-height: 0;
     padding-right: 0;
+    /* A long tab promoted to its own layer is several screens of texture the
+       web view has to hold; only the small fade below animates. */
+    will-change: auto;
+    animation: mobileTabIn 0.14s ease-out both;
+}
+
+html[data-platform="mobile"] .queue-empty {
+    flex: 1 1 auto;
+    justify-content: center;
+}
+
+@keyframes mobileTabIn {
+    from { opacity: 0.35; }
+    to { opacity: 1; }
 }
 
 html[data-platform="mobile"] .settings-grid {
     grid-template-columns: 1fr;
 }
 
-/* The brand, the version, the presets opener and the theme controls cannot
-   share one line at phone widths; the toggles drop to their own row. */
+/* The last control would sit under the fixed action bar otherwise. */
+html[data-platform="mobile"] #process.tab-content.active {
+    padding-bottom: calc(var(--action-bar-h) + var(--safe-bottom) + 6px);
+}
+
+/* ============================================
+   HEADER
+   The brand, the version and the theme controls share one line: the toggles
+   used to wrap onto a row of their own, which cost a phone 60px of height.
+   ============================================ */
 html[data-platform="mobile"] .app-header {
-    flex-wrap: wrap;
-    row-gap: 10px;
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding: 0 2px;
+    margin-bottom: 0;
 }
 
 html[data-platform="mobile"] .header-left {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
     margin-inline-end: 0;
+    gap: 5px;
+    min-width: 0;
+}
+
+html[data-platform="mobile"] .logo-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    box-shadow:
+        0 6px 18px var(--theme-glow),
+        inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+html[data-platform="mobile"] .logo-icon::before {
+    border-radius: 12px;
+}
+
+html[data-platform="mobile"] .logo-icon::after {
+    border-radius: 11px;
+}
+
+html[data-platform="mobile"] #title-text {
+    font-size: 0.97rem;
+    letter-spacing: -0.2px;
+}
+
+html[data-platform="mobile"] .version-badge {
+    padding: 2px 5px;
+    font-size: 0.5rem;
+    gap: 2px;
+}
+
+/* The presets opener shares the brand row; 38px of chrome pushed the theme
+   dots into it, so it takes the same height as the logo but a narrower box. */
+html[data-platform="mobile"] .preset-open-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+}
+
+html[data-platform="mobile"] .preset-open-btn .preset-open-icon {
+    width: 14px;
+    height: 14px;
 }
 
 html[data-platform="mobile"] .theme-toggles {
-    margin-inline-start: 0;
+    margin-inline-start: auto;
+    gap: 4px;
+    padding: 4px 6px;
+    border-radius: 18px;
+}
+
+html[data-platform="mobile"] .lang-switch {
+    min-width: 23px;
+    padding: 2px 5px;
+    font-size: 0.56rem;
+}
+
+html[data-platform="mobile"] .theme-dots-wrapper,
+html[data-platform="mobile"] .theme-dots-group {
+    gap: 4px;
+}
+
+html[data-platform="mobile"] .theme-dot {
+    width: 14px;
+    height: 14px;
+    transition: none;
+}
+
+html[data-platform="mobile"] .theme-dot:hover {
+    transform: none;
 }
 
 /* The picked path sits next to an icon and two buttons; the desktop share of
@@ -102,53 +229,729 @@ html[data-platform="mobile"] .location-control {
     max-width: 66%;
 }
 
-/* The workspace controls live in a fixed 400px window on desktop and scroll
-   inside it. The phone page scrolls as a whole, so the ceiling has to go; the
-   processing transition still collapses the block. */
-html[data-platform="mobile"] body:not(.workspace-processing) .workspace-controls {
-    max-height: none;
-}
-
-/* Three export segments do not fit their labels side by side at this width.
-   Stacked they keep the same connected frame and every word stays readable. */
-html[data-platform="mobile"] .format-segments {
-    grid-template-columns: 1fr;
-}
-
-html[data-platform="mobile"] .format-segment label {
-    justify-content: flex-start;
-    padding-inline: 12px;
-}
-
-html[data-platform="mobile"] .tab {
-    min-height: 46px;
-    padding: 10px 6px;
-}
-
+/* ============================================
+   TABS
+   The bar is full width and stuck under the titlebar, so it reads as a
+   toolbar instead of a floating panel with a dark rectangle behind it.
+   ============================================ */
 html[data-platform="mobile"] .tabs {
     position: sticky;
     top: calc(var(--titlebar-h) + var(--safe-top));
     z-index: 30;
-    /* The tab row rests on the glass panel; once it sticks it has to hide the
-       content passing under it, so it takes the page background. */
-    background: var(--bg-deep);
+    margin: 0 -10px;
+    padding: 3px 10px;
+    background: #070910;
+    border: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
     border-radius: 0;
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
+    gap: 2px;
 }
 
-html[data-platform="mobile"] .win-btn,
-html[data-platform="mobile"] .drop-overlay,
-html[data-platform="mobile"] .folder-hint,
-html[data-platform="mobile"] button[onclick="pasteFromClipboard()"] {
+html[data-platform="mobile"] .tabs::before {
     display: none;
 }
 
-/* The glass panels keep their colour and borders; the large drop shadow is
-   pure GPU work on a phone screen that already fills the space. */
-html[data-platform="mobile"] .container,
-html[data-platform="mobile"] .control-card {
+html[data-platform="mobile"] .tab {
+    min-height: 38px;
+    padding: 6px 4px;
+    font-size: 0.72rem;
+    gap: 5px;
+    letter-spacing: 0;
+    /* The pill below is the only selected state on a touch screen. */
+    transition: color 0.18s ease;
+}
+
+html[data-platform="mobile"] .tab svg {
+    width: 15px;
+    height: 15px;
+}
+
+[dir="rtl"][data-platform="mobile"] .tab svg {
+    margin-left: 0;
+}
+
+html[data-platform="mobile"] .tab-indicator {
+    top: 3px;
+    bottom: 3px;
+    border-radius: 9px;
+    transition:
+        transform 0.34s cubic-bezier(0.3, 1.25, 0.5, 1),
+        width 0.4s cubic-bezier(0.34, 1.3, 0.64, 1),
+        border-color 0.2s ease,
+        box-shadow 0.2s ease;
     box-shadow:
-        0 2px 6px rgba(0, 0, 0, 0.28),
-        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        0 0 0 var(--ring) var(--theme-solid),
+        inset 0 1px 0 rgba(255, 255, 255, 0.4),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+        0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+/* Tapping a tab focuses its button; the desktop lens would then stay lit next
+   to the selected pill. */
+html[data-platform="mobile"] .tab-hover-glass,
+html[data-platform="mobile"] .tabs[data-focus="true"] .tab-hover-glass,
+html[data-platform="mobile"] .tabs[data-focus="true"] .tab-indicator {
+    display: none;
+}
+
+html[data-platform="mobile"] .tab .tab-badge {
+    min-width: 15px;
+    height: 15px;
+    padding: 0 4px;
+    font-size: 0.56rem;
+}
+
+/* ============================================
+   SOURCE FOLDER
+   The desktop card reserves 142px for four buttons. On a phone the buttons are
+   smaller, the caption sits on one line and the path gets the rest.
+   ============================================ */
+html[data-platform="mobile"] .folder-wrapper #directory-input {
+    min-height: 54px;
+    padding: 19px 78px 6px 52px !important;
+    font-size: 0.8rem;
+    border-radius: 12px;
+}
+
+html[data-platform="mobile"] .folder-wrapper.has-value #directory-input {
+    padding-right: 116px !important;
+}
+
+html[data-platform="mobile"] .folder-wrapper.has-inspection #directory-input {
+    padding-right: 166px !important;
+}
+
+[dir="rtl"][data-platform="mobile"] .folder-wrapper #directory-input {
+    padding: 19px 52px 6px 78px !important;
+    text-align: right !important;
+}
+
+[dir="rtl"][data-platform="mobile"] .folder-wrapper.has-value #directory-input {
+    padding-left: 116px !important;
+    padding-right: 52px !important;
+}
+
+[dir="rtl"][data-platform="mobile"] .folder-wrapper.has-inspection #directory-input {
+    padding-left: 166px !important;
+    padding-right: 52px !important;
+}
+
+/* With no source chosen the caption sits on the field's centre line, next to
+   the folder chip; it floats up to the caption row once there is a value. */
+html[data-platform="mobile"] .folder-wrapper .floating-label,
+[dir="rtl"][data-platform="mobile"] .folder-wrapper .floating-label {
+    top: 50% !important;
+    inset-inline-start: 52px !important;
+    transform: translateY(-50%) !important;
+    font-size: 0.72rem !important;
+    letter-spacing: 0.2px !important;
+}
+
+html[data-platform="mobile"] .folder-wrapper input:focus + .floating-label,
+html[data-platform="mobile"] .folder-wrapper input:not(:placeholder-shown) + .floating-label,
+[dir="rtl"][data-platform="mobile"] .folder-wrapper input:focus + .floating-label,
+[dir="rtl"][data-platform="mobile"] .folder-wrapper input:not(:placeholder-shown) + .floating-label {
+    top: 7px !important;
+    inset-inline-start: 52px !important;
+    transform: none !important;
+    font-size: 0.53rem !important;
+    letter-spacing: 1px !important;
+}
+
+html[data-platform="mobile"] .folder-wrapper .folder-hint {
+    top: 21px;
+    inset-inline-start: 52px;
+    inset-inline-end: 78px;
+    font-size: 0.72rem;
+}
+
+html[data-platform="mobile"] .folder-wrapper .folder-value {
+    top: 20px;
+    height: 18px;
+    line-height: 18px;
+    font-size: 0.76rem;
+    left: 52px;
+    right: 52px;
+}
+
+html[data-platform="mobile"] .folder-wrapper.has-value .folder-value {
+    right: 116px;
+}
+
+html[data-platform="mobile"] .folder-wrapper.has-inspection .folder-value {
+    right: 166px;
+}
+
+[dir="rtl"][data-platform="mobile"] .folder-wrapper .folder-value {
+    text-align: right;
+}
+
+[dir="rtl"][data-platform="mobile"] .folder-wrapper.has-value .folder-value {
+    left: 116px;
+    right: 52px;
+}
+
+[dir="rtl"][data-platform="mobile"] .folder-wrapper.has-inspection .folder-value {
+    left: 166px;
+    right: 52px;
+}
+
+html[data-platform="mobile"] .folder-wrapper .input-leading-icon,
+html[data-platform="mobile"] .folder-wrapper input:focus ~ .input-leading-icon,
+html[data-platform="mobile"] .folder-wrapper input:not(:placeholder-shown) ~ .input-leading-icon {
+    width: 16px;
+    height: 16px;
+    padding: 8px;
+    border-radius: 10px;
+    left: 10px;
+    right: auto;
+    top: 55%;
+}
+
+[dir="rtl"][data-platform="mobile"] .folder-wrapper .input-leading-icon,
+[dir="rtl"][data-platform="mobile"] .folder-wrapper input:focus ~ .input-leading-icon,
+[dir="rtl"][data-platform="mobile"] .folder-wrapper input:not(:placeholder-shown) ~ .input-leading-icon {
+    left: auto;
+    right: 10px;
+}
+
+html[data-platform="mobile"] .folder-wrapper .action-buttons {
+    right: 10px;
+    left: auto;
+    gap: 4px;
+}
+
+[dir="rtl"][data-platform="mobile"] .folder-wrapper .action-buttons {
+    right: auto;
+    left: 10px;
+}
+
+html[data-platform="mobile"] .folder-wrapper .icon-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+}
+
+html[data-platform="mobile"] .folder-wrapper .icon-btn svg {
+    width: 15px;
+    height: 15px;
+}
+
+html[data-platform="mobile"] .folder-wrapper .dir-inspection-badge {
+    height: 26px;
+    padding: 0 6px;
+    gap: 3px;
+    font-size: 0.64rem;
+    border-radius: 8px;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+html[data-platform="mobile"] .folder-wrapper .dir-inspection-badge svg {
+    width: 11px;
+    height: 11px;
+}
+
+/* ============================================
+   WORKSPACE CARDS
+   One value per row: icon and name on one side, the value and its unit on the
+   other. The desktop stacks them under a glowing number, which on a phone
+   pushed the start button two screens down.
+   ============================================ */
+html[data-platform="mobile"] .workspace-controls {
+    gap: 8px;
+    /* Starting a run folds two screens of cards away. Animating that through
+       max-height relayouts the whole page for half a second, which is exactly
+       when the engine is claiming its cores; a phone cuts to the status view. */
+    transition: none;
+}
+
+html[data-platform="mobile"] .status-area,
+html[data-platform="mobile"] .progress-meta,
+html[data-platform="mobile"] .progress-info,
+html[data-platform="mobile"] .activity-item {
+    transition: none;
+    animation: none;
+}
+
+html[data-platform="mobile"] .workspace-controls .settings-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+}
+
+html[data-platform="mobile"] .settings-grid .control-card {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 7px 10px;
+    gap: 4px 8px;
+    border-radius: 12px;
+    min-height: 52px;
+    transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+html[data-platform="mobile"] .settings-grid .control-card::after {
+    display: none;
+}
+
+html[data-platform="mobile"] .settings-grid .control-card .card-header {
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 6px;
+    font-size: 0.64rem;
+    letter-spacing: 0.4px;
+}
+
+html[data-platform="mobile"] .settings-grid .control-card .label-with-icon {
+    gap: 7px;
+    min-width: 0;
+}
+
+html[data-platform="mobile"] .settings-grid .control-card .label-with-icon label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+html[data-platform="mobile"] .settings-grid .control-card .label-icon {
+    width: 13px;
+    height: 13px;
+    padding: 5px;
+    border-radius: 8px;
+    flex: none;
+}
+
+html[data-platform="mobile"] .settings-grid .control-card .input-with-unit {
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+    padding: 0;
+    gap: 4px;
+    align-items: center;
+}
+
+html[data-platform="mobile"] .settings-grid .control-card .input-with-unit::after,
+html[data-platform="mobile"] .settings-grid .control-card .fmt-trigger::after {
+    display: none;
+}
+
+html[data-platform="mobile"] .settings-grid .control-card .input-with-unit input {
+    width: 4.7em;
+    padding: 0;
+    font-size: 1.18rem;
+    line-height: 1.2;
+    letter-spacing: 0;
+    text-align: end;
+    filter: none;
+}
+
+html[data-platform="mobile"] .settings-grid .control-card .input-with-unit span {
+    margin-bottom: 0;
+    padding: 1px 6px;
+    font-size: 0.52rem;
+    letter-spacing: 0.4px;
+}
+
+html[data-platform="mobile"] .card-quality .input-with-unit {
+    padding-bottom: 0;
+}
+
+html[data-platform="mobile"] .card-quality .quality-slider {
+    flex: 1 0 100%;
+    height: 6px;
+    margin: 0 0 2px;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+html[data-platform="mobile"] .card-quality .quality-slider::-webkit-slider-runnable-track {
+    height: 6px;
+}
+
+html[data-platform="mobile"] .card-quality .quality-slider::-webkit-slider-thumb {
+    width: 16px;
+    height: 16px;
+    margin-top: -5px;
+    box-shadow:
+        0 0 7px 2px var(--theme-glow-strong),
+        0 0 2px 1px rgba(255, 255, 255, 0.8);
+}
+
+/* Format: the trigger sits in the row and the menu spans the whole card, so
+   its descriptions keep their room. */
+html[data-platform="mobile"] .card-format .format-dropdown {
+    position: static;
+}
+
+html[data-platform="mobile"] .card-format .fmt-trigger {
+    width: auto;
+    padding: 0;
+    align-items: center;
+    gap: 5px;
+    min-height: 30px;
+}
+
+html[data-platform="mobile"] .card-format .fmt-name {
+    flex: 0 0 auto;
+    font-size: 1.18rem;
+    letter-spacing: 0;
+    filter: none;
+}
+
+html[data-platform="mobile"] .card-format .fmt-chevron {
+    width: 22px;
+    height: 22px;
+    margin-bottom: 0;
+}
+
+html[data-platform="mobile"] .card-format .fmt-chevron svg {
+    width: 11px;
+    height: 11px;
+}
+
+html[data-platform="mobile"] .card-format .format-desc {
+    display: none;
+}
+
+html[data-platform="mobile"] .card-format .select-menu {
+    inset-inline: -10px;
+}
+
+html[data-platform="mobile"] .format-dropdown .select-option {
+    grid-template-columns: 46px minmax(0, 1fr) 14px;
+    padding: 9px 8px;
+}
+
+/* ============================================
+   OPTIONS AND EXPORT
+   ============================================ */
+html[data-platform="mobile"] .workspace-controls .options-row {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+html[data-platform="mobile"] .checkbox-group label {
+    min-height: 42px;
+    padding: 7px 10px;
+    font-size: 0.7rem;
+    gap: 7px;
+}
+
+html[data-platform="mobile"] .checkbox-group label svg {
+    width: 14px;
+    height: 14px;
+}
+
+html[data-platform="mobile"] .format-selector {
+    padding: 8px 10px 9px;
+    gap: 7px;
+}
+
+html[data-platform="mobile"] .export-head {
+    min-height: 0;
+}
+
+html[data-platform="mobile"] .export-title {
+    font-size: 0.62rem;
+    letter-spacing: 0.6px;
+}
+
+/* The three archives fit side by side once the icon sits over its label. */
+html[data-platform="mobile"] .format-segments {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+}
+
+html[data-platform="mobile"] .format-segment label {
+    flex-direction: column;
+    gap: 2px;
+    justify-content: center;
+    text-align: center;
+    padding: 6px 3px;
+    font-size: 0.6rem;
+    /* The desktop pins the label to 38px; stacked icon and text need more. */
+    height: auto;
+    min-height: 54px;
+    line-height: 1.15;
+}
+
+html[data-platform="mobile"] .format-segment label svg {
+    width: 15px;
+    height: 15px;
+    flex: none;
+}
+
+html[data-platform="mobile"] .format-segment label span {
+    white-space: normal;
+}
+
+html[data-platform="mobile"] .format-segment input:checked + label {
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        0 0 18px var(--theme-glow-soft);
+}
+
+/* ============================================
+   STATUS
+   ============================================ */
+html[data-platform="mobile"] #process .status-area {
+    margin-top: 0;
+    padding: 10px;
+    border-radius: 14px;
+    gap: 9px;
+}
+
+html[data-platform="mobile"] .status-header {
+    gap: 8px;
+}
+
+html[data-platform="mobile"] .status {
+    font-size: 0.76rem;
+}
+
+html[data-platform="mobile"] #timer {
+    font-size: 0.68rem;
+    padding: 2px 7px;
+}
+
+html[data-platform="mobile"] .progress-percent .pp-num {
+    font-size: 2rem;
+}
+
+html[data-platform="mobile"] .progress-percent .pp-sign {
+    font-size: 0.9rem;
+}
+
+html[data-platform="mobile"] .progress-files {
+    font-size: 0.66rem;
+    gap: 4px;
+}
+
+html[data-platform="mobile"] .progress-info {
+    gap: 6px;
+}
+
+html[data-platform="mobile"] .progress-info-item {
+    padding: 6px 7px;
+    border-radius: 9px;
+}
+
+html[data-platform="mobile"] .progress-info-label {
+    font-size: 0.56rem;
+    letter-spacing: 0.5px;
+}
+
+html[data-platform="mobile"] .progress-info-value {
+    font-size: 0.72rem;
+}
+
+html[data-platform="mobile"] .step-label {
+    font-size: 0.54rem;
+}
+
+html[data-platform="mobile"] .step-dot {
+    width: 24px;
+    height: 24px;
+}
+
+/* The fill slides its gradient, scrolls a stripe pattern and pulses its head
+   every frame; each pass redraws the full width of the tube while the engine
+   is also on the CPU. The bar still advances with the job, the texture rests. */
+html[data-platform="mobile"] .progress-fill,
+html[data-platform="mobile"] .progress-fill::before,
+html[data-platform="mobile"] .progress-fill::after {
+    animation: none;
+}
+
+html[data-platform="mobile"] .progress-track.is-empty::after {
+    animation: none;
+}
+
+html[data-platform="mobile"] .activity-title,
+html[data-platform="mobile"] .activity-entry {
+    font-size: 0.68rem;
+}
+
+/* ============================================
+   ACTION BAR
+   Start, Queue and Stop stay under the thumb while the settings scroll.
+   ============================================ */
+html[data-platform="mobile"] .action-row {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    margin: 0;
+    gap: 7px;
+    padding: 7px calc(10px + var(--safe-right)) calc(7px + var(--safe-bottom)) calc(10px + var(--safe-left));
+    background:
+        linear-gradient(180deg, rgba(7, 9, 16, 0.92), #070910 42%);
+    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    box-shadow: 0 -10px 26px rgba(0, 0, 0, 0.45);
+}
+
+html[data-platform="mobile"] .action-row .start-button,
+html[data-platform="mobile"] .action-row .stop-button {
+    min-height: 46px;
+    padding: 0 14px;
+    border-radius: 12px;
+    font-size: 0.88rem;
+    letter-spacing: 1.8px;
+}
+
+html[data-platform="mobile"] .action-row .start-button .btn-content {
+    gap: 8px;
+}
+
+html[data-platform="mobile"] .action-row .start-button svg,
+html[data-platform="mobile"] .action-row .stop-button svg {
+    width: 17px;
+    height: 17px;
+}
+
+html[data-platform="mobile"] .action-row .stop-button {
+    flex: 0 0 auto;
+    width: 46px;
+    padding: 0;
+}
+
+html[data-platform="mobile"] .action-row .stop-button .btn-content span {
+    display: none;
+}
+
+html[data-platform="mobile"] .action-row .queue-add-button {
+    flex: 0 0 auto;
+    width: 58px;
+    min-height: 46px;
+    padding: 0 6px;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.58rem;
+    border-radius: 12px;
+}
+
+html[data-platform="mobile"] .action-row .queue-add-button svg {
+    width: 15px;
+    height: 15px;
+}
+
+/* ============================================
+   SETTINGS TAB
+   ============================================ */
+html[data-platform="mobile"] .settings-section {
+    padding: 10px;
+    gap: 8px;
+    border-radius: 14px;
+}
+
+html[data-platform="mobile"] .settings-section-header {
+    gap: 7px;
+}
+
+html[data-platform="mobile"] .settings-title {
+    font-size: 0.8rem;
+}
+
+html[data-platform="mobile"] .settings-desc {
+    font-size: 0.62rem;
+    line-height: 1.35;
+}
+
+html[data-platform="mobile"] .setting-row {
+    min-height: 42px;
+    padding: 6px 8px;
+    gap: 8px;
+}
+
+/* A path only reads when it gets the full row; the label goes on the line
+   above it, as the desktop window does when it narrows. */
+html[data-platform="mobile"] .setting-row.location-row {
+    flex-wrap: wrap;
+    row-gap: 7px;
+    padding: 8px;
+}
+
+html[data-platform="mobile"] .setting-row.location-row .setting-label {
+    flex: 1 0 100%;
+    max-width: none;
+}
+
+html[data-platform="mobile"] .setting-row.location-row .location-control {
+    flex: 1 0 100%;
+    max-width: none;
+    width: auto;
+}
+
+html[data-platform="mobile"] .setting-label {
+    font-size: 0.72rem;
+    gap: 6px;
+}
+
+html[data-platform="mobile"] .setting-select {
+    height: 32px;
+    padding: 0 8px;
+    font-size: 0.7rem;
+}
+
+html[data-platform="mobile"] .setting-row .toggle-switch {
+    transform: scale(0.92);
+}
+
+/* ============================================
+   TOUCH
+   Hover does not exist on a phone; Chrome keeps the last hovered row lit after
+   a tap, and the desktop lift moves content under the finger.
+   ============================================ */
+html[data-platform="mobile"] .control-card:hover,
+html[data-platform="mobile"] .settings-grid .control-card:hover,
+html[data-platform="mobile"] .status-area:hover,
+html[data-platform="mobile"] .container:hover {
+    transform: none;
+}
+
+html[data-platform="mobile"] .control-card:hover {
+    border-color: rgba(255, 255, 255, 0.06);
+    background:
+        radial-gradient(120% 90% at 50% -25%, var(--theme-glow-soft), transparent 62%),
+        linear-gradient(160deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.015) 60%, transparent 100%);
+}
+
+html[data-platform="mobile"] .control-card:active {
+    border-color: var(--theme-glow);
+    background:
+        radial-gradient(120% 90% at 50% -25%, var(--theme-glow), transparent 62%),
+        linear-gradient(160deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.02) 60%, transparent 100%);
+}
+
+html[data-platform="mobile"] .folder-wrapper .icon-btn:active,
+html[data-platform="mobile"] .tab:active,
+html[data-platform="mobile"] .checkbox-group label:active,
+html[data-platform="mobile"] .format-segment label:active {
+    transform: scale(0.96);
+}
+
+html[data-platform="mobile"] .start-button:hover,
+html[data-platform="mobile"] .stop-button:hover {
+    transform: none;
+}
+
+html[data-platform="mobile"] .start-button:active,
+html[data-platform="mobile"] .stop-button:active {
+    transform: scale(0.985);
+    filter: none;
+}
+
+html[data-platform="mobile"] .start-button:hover::before {
+    background-position: -250% 0;
+}
+
+/* ============================================
+   PAINT BUDGET
+   ============================================ */
+/* Fixed film grain: a full-screen texture the compositor repaints for nothing
+   on a panel this dense. */
+html[data-platform="mobile"] body::after {
+    display: none;
 }
 
 /* The glows and the grid are painted for a fixed 520x810 window. On a page
@@ -164,6 +967,15 @@ html[data-platform="mobile"] .titlebar::before {
     animation: none;
 }
 
+/* The glass panels keep their colour and borders; the large drop shadow is
+   pure GPU work on a phone screen that already fills the space. */
+html[data-platform="mobile"] .container,
+html[data-platform="mobile"] .control-card {
+    box-shadow:
+        0 2px 6px rgba(0, 0, 0, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
 /* Dialogs are sized against the zoomed desktop canvas; on a phone they take the
    available width and scroll inside. */
 html[data-platform="mobile"] .modal {
@@ -172,4 +984,11 @@ html[data-platform="mobile"] .modal {
     max-height: 86vh;
     max-height: 86dvh;
     overflow-y: auto;
+}
+
+html[data-platform="mobile"] .win-btn,
+html[data-platform="mobile"] .drop-overlay,
+html[data-platform="mobile"] .folder-hint,
+html[data-platform="mobile"] button[onclick="pasteFromClipboard()"] {
+    display: none;
 }
