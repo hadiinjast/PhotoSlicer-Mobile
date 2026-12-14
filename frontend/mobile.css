@@ -335,6 +335,14 @@ html[data-platform="mobile"] .tab-indicator {
         0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
+/* The running-job line under the tab bar moves in the same single step as the
+   bar in the Workspace. Its glow would repaint the whole sticky bar on every
+   progress tick. */
+html[data-platform="mobile"] .tabs-progress-fill {
+    transition: none;
+    box-shadow: none;
+}
+
 /* The pill does not stretch on a phone: the squash rode on the same slide
    and made the switch look slower than it is. */
 html[data-platform="mobile"] .tabs .tab-indicator.is-stretching {
@@ -815,6 +823,29 @@ html[data-platform="mobile"] .progress-fill,
 html[data-platform="mobile"] .progress-fill::before,
 html[data-platform="mobile"] .progress-fill::after {
     animation: none;
+}
+
+/* The script already lands the number on the new percentage in one step on a
+   phone, so easing the bar over half a second only turned every tick into
+   half a second of layout plus gradient repaint. The outer glow was a blurred
+   copy of a bar a few pixels tall; the inset highlight carries the look. */
+html[data-platform="mobile"] .progress-fill {
+    transition: none;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+/* The tube grows taller when a run starts; easing that height for half a
+   second laid the status card out again on every frame just as the engine
+   asked for its cores. */
+html[data-platform="mobile"] .progress-track {
+    transition: none;
+}
+
+/* The titlebar pill fills with a gradient; easing the stop kept it repainting
+   for a third of a second after every tick that the two bars had already
+   jumped to. The percentage text next to it is the precise readout. */
+html[data-platform="mobile"] .status-pill {
+    transition: border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 
 html[data-platform="mobile"] .progress-track.is-empty::after {
