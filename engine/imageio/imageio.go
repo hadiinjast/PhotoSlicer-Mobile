@@ -340,6 +340,7 @@ var (
 	avifLimiter     *pixelLimiter
 	avifWarmOnce    sync.Once
 	avifPixelBudget atomic.Int64
+	avifSpeedMin    atomic.Int64
 )
 
 // SetAVIFPixelBudget lowers how many pixels may be encoded at once. Call it
@@ -349,6 +350,31 @@ func SetAVIFPixelBudget(pixels int64) {
 	if pixels > 0 {
 		avifPixelBudget.Store(pixels)
 	}
+}
+
+// SetAVIFSpeedFloor raises the fastest preset libaom may use (higher is
+// faster and larger). Zero restores the desktop defaults. A phone runs the
+// single-threaded WASM encoder on a fraction of the cores a desktop has, so
+// the mobile build floors it at avifSpeedLarge even for small frames.
+func SetAVIFSpeedFloor(speed int) {
+	if speed < 0 {
+		speed = 0
+	}
+	if speed > 10 {
+		speed = 10
+	}
+	avifSpeedMin.Store(int64(speed))
+}
+
+func avifSpeedFor(pixels int64) int {
+	speed := avifSpeedDefault
+	if pixels > avifLargeFramePixels {
+		speed = avifSpeedLarge
+	}
+	if floor := int(avifSpeedMin.Load()); floor > speed {
+		speed = floor
+	}
+	return speed
 }
 
 func getAVIFLimiter() *pixelLimiter {
@@ -413,10 +439,7 @@ func encodeAVIF(w io.Writer, img image.Image, quality int) error {
 	}
 	b := img.Bounds()
 	pixels := int64(b.Dx()) * int64(b.Dy())
-	speed := avifSpeedDefault
-	if pixels > avifLargeFramePixels {
-		speed = avifSpeedLarge
-	}
+	speed := avifSpeedFor(pixels)
 
 	limiter := getAVIFLimiter()
 	limiter.acquire(pixels)

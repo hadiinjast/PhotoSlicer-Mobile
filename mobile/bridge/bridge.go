@@ -99,6 +99,10 @@ func Start(callbacks Callbacks, dataDir string, cacheDir string, configJSON stri
 	}
 
 	imageio.SetAVIFPixelBudget(config.AVIFBudget)
+	// The WASM libaom encoder is single-threaded; on a phone the space search
+	// of the default preset dominates a slice, while the next preset up is
+	// several times faster for about a tenth more bytes.
+	imageio.SetAVIFSpeedFloor(9)
 	pipeline.SetWorkerCeiling(config.WorkerCeiling)
 	if config.MemoryLimitMB > 0 {
 		debug.SetMemoryLimit(int64(config.MemoryLimitMB) << 20)

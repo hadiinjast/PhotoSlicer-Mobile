@@ -181,6 +181,26 @@ func TestSaveImageFormats(t *testing.T) {
 	}
 }
 
+func TestAVIFSpeedDefaultsAndFloor(t *testing.T) {
+	SetAVIFSpeedFloor(0)
+	t.Cleanup(func() { SetAVIFSpeedFloor(0) })
+
+	if got := avifSpeedFor(800 * 16000); got != avifSpeedLarge {
+		t.Fatalf("default large frame speed = %d, want %d", got, avifSpeedLarge)
+	}
+	if got := avifSpeedFor(800 * 1200); got != avifSpeedDefault {
+		t.Fatalf("default small frame speed = %d, want %d", got, avifSpeedDefault)
+	}
+
+	SetAVIFSpeedFloor(9)
+	if got := avifSpeedFor(800 * 1200); got != 9 {
+		t.Fatalf("floored small frame speed = %d, want 9", got)
+	}
+	if got := avifSpeedFor(800 * 16000); got != avifSpeedLarge {
+		t.Fatalf("floored large frame speed = %d, want %d", got, avifSpeedLarge)
+	}
+}
+
 func TestAVIFConcurrentEncodes(t *testing.T) {
 	tempDir := t.TempDir()
 	img := image.NewRGBA(image.Rect(0, 0, 64, 64))
@@ -654,5 +674,3 @@ func TestOpenImageRobustRejectsTruncatedJPEG(t *testing.T) {
 		t.Fatalf("expected error decoding truncated JPEG, got nil")
 	}
 }
-
-
