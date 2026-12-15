@@ -124,11 +124,13 @@ func TestStartReservesTwoCoresForThePage(t *testing.T) {
 	cb := newFakeCallbacks()
 	previous := runtime.GOMAXPROCS(0)
 	dataDir := t.TempDir()
+	previousTemp := os.Getenv("TMPDIR")
 	Start(cb, dataDir, filepath.Join(dataDir, "cache"), `{"cpu_count":6}`)
 	t.Cleanup(func() {
 		mu.Lock()
 		current = nil
 		mu.Unlock()
+		_ = os.Setenv("TMPDIR", previousTemp)
 		runtime.GOMAXPROCS(previous)
 	})
 
