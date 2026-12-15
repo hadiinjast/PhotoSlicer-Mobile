@@ -35,17 +35,16 @@ It is built for **webtoon, manhwa and manga translators, scanlation teams and ed
 * **Content-aware slicing:** boundary detection finds safe cut points in gutters and whitespace so speech bubbles and artwork are not split in half.
 * **Custom sizing:** target output width with high-quality resizing, configurable maximum slice height, compression quality and output format.
 * **No-stitch mode:** process, resize, enhance and watermark images individually without stitching them first.
-* **Format support:** input from **JPG, JFIF, PNG, WEBP, AVIF** and layered **PSD**, plus **PDF, ZIP and CBZ** files or folders. Export to **JPG, PNG, WEBP or layered PSD**.
+* **Format support:** input from **JPG, JFIF, PNG, WEBP, AVIF** and layered **PSD**, plus **PDF, ZIP and CBZ** files or folders. Export to **JPG, PNG, WEBP or AVIF**.
 * **Bundled outputs:** optionally package slices into **ZIP**, **PDF** or **CBZ** archives.
 * **Filename templates:** tokens such as `[number]`, `[folder]`, `[date]` and `[total]`, zero-padding, and a configurable starting number.
 
 ### 🖼️ Watermarking and enhancement
 
-* **Smart watermark placement:** puts watermarks inside panels, clear of speech bubbles, line art and faces; supports left/right edge alignment, margins and multiple instances per slice. When exporting PSD, watermarks stay as editable layers.
-* **Dual-engine enhancement:**
+* **Smart watermark placement:** puts watermarks inside panels, clear of speech bubbles, line art and faces; supports left/right edge alignment, margins and multiple instances per slice.
+* **Enhancement engine (locked in this release):** the CPU and Real-ESRGAN upscalers remain part of the engine, but the AI Enhance control is disabled so slices are exported without enhancement.
   * ⚡ **Fast Clean (CPU):** built-in denoise and 2× upscale on all CPU cores, no GPU required.
   * 🔥 **Real-ESRGAN (GPU):** Vulkan-powered AI upscaler bundled for `arm64-v8a` and `armeabi-v7a`.
-  * Automatic hardware detection uses Real-ESRGAN only when Vulkan compute is available, the GPU is not a software renderer and the device has enough RAM; every other device falls back to the CPU enhancer. Tile sizes adapt to the GPU driver's memory budget.
 
 ### 📋 Workflow and Android integration
 
@@ -83,7 +82,7 @@ Download the latest APK from the [Releases page](https://github.com/hadiinjast/P
 ## 🎮 How to use
 
 1. **Pick a source folder** (or a PDF/ZIP/CBZ file) from the workspace.
-2. **Adjust width, slice height, quality and output format** in Settings. Toggle enhancement on if you want CPU or GPU upscaling.
+2. **Adjust width, slice height, quality and output format** in Settings.
 3. **Add optional watermarks, presets, themes and output naming.**
 4. **Press Start** to run immediately, or add the job to the **Queue** and run jobs one after another.
 
@@ -96,7 +95,7 @@ Single mode processes a folder of images as one chapter. Batch mode detects chap
 The Android app shares the web UI and the Go engine with the desktop build, with a few deliberate differences:
 
 * **ARM release:** the release APK ships `arm64-v8a` and `armeabi-v7a` only. Emulators and x86_64 devices need a temporary test build (see [mobile/README.md](mobile/README.md)).
-* **AI enhancement depends on the device:** Real-ESRGAN requires Vulkan compute, a hardware GPU and enough RAM. Software renderers and low-memory devices use the CPU enhancer instead. See [mobile/README.md](mobile/README.md) for how the choice is made.
+* **AI enhancement is locked in this release:** the control is shown disabled and jobs never run the enhancer. The engine binaries and device detection remain in place for a future release.
 * **Phone controls:** the desktop title-bar minimize/maximize/close buttons are no-ops; the app fills the screen. Drag and drop is replaced by Android's folder and file pickers.
 * **Storage:** Android needs all-files access for folder based jobs; without it, keep sources and results inside app-reachable folders.
 * **Background jobs:** Android may pause or kill background apps, so PhotoSlicer runs a foreground notification while a job is active.
@@ -142,7 +141,7 @@ See [mobile/README.md](mobile/README.md) for architecture notes, signing, device
 
 Releases follow the same model as the desktop project:
 
-* Version numbers are SemVer tags (`v0.1.0`). The app version lives in `mobile/android/app/build.gradle.kts`.
+* Version numbers are SemVer tags (`v0.1.1`). The app version lives in `mobile/android/app/build.gradle.kts`.
 * Pushing a `v*` tag runs [`.github/workflows/android-release.yml`](.github/workflows/android-release.yml), which runs the Go checks, builds the bridge and a signed release APK, and publishes a GitHub Release with `PhotoSlicer-<tag>-Android.apk`.
 * Release builds are signed from repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
 * The release can also be run manually from the Actions tab (`workflow_dispatch`), optionally as a draft.

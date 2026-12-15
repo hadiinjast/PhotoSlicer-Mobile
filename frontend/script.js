@@ -16,8 +16,8 @@ const translations = {
         formatPngDesc: "Lossless quality",
         formatWebpDesc: "Modern & compact",
         formatAvifDesc: "Next-gen compression",
-        formatPsdDesc: "Photoshop layers",
         aiEnhance: "AI Enhance",
+        aiEnhanceLocked: "Locked",
         enhanceEngine: "Quality Engine",
         engineFast: "Fast Clean (CPU)",
         engineRealESRGAN: "Real-ESRGAN (GPU)",
@@ -34,8 +34,9 @@ const translations = {
         tipWidth: "Resize all pages to a uniform width while maintaining aspect ratio",
         tipHeight: "Maximum vertical height per slice (16000px safe limit for WebP and browser canvas)",
         tipQuality: "Output compression quality from 1 to 100. 90-95 looks identical to 100 at 30-40% smaller file size",
-        tipFormat: "Output image format (JPG, PNG, compressed WebP, or layered PSD)",
+        tipFormat: "Output image format (JPG, PNG, compressed WebP, or AVIF)",
         tipAiEnhance: "Quality enhancement via CPU restore & 2x upscale or Real-ESRGAN GPU upscaler",
+        tipAiEnhanceLocked: "AI enhancement is locked in this build. Slices are exported without enhancement.",
         tipNoStitch: "Process, resize, and watermark files individually without stitching into a tall strip",
         tipArchive: "Automatically bundle results into a ZIP archive, multi-page PDF, or CBZ comic book",
         tipZip: "Compress output images into a single ZIP archive",
@@ -144,9 +145,9 @@ const translations = {
         featFast: "Fast Stitching",
         featFastDesc: "High-speed image stitching with optimized algorithms.",
         featAI: "AI Enhance",
-        featAIDesc: "Smart quality enhancement for sharper results.",
+        featAIDesc: "Built into the engine; locked in this release.",
         featFormat: "Multi-Format",
-        featFormatDesc: "JPG, JFIF, PNG, WEBP, AVIF, PSD, ZIP, PDF & CBZ support.",
+        featFormatDesc: "JPG, JFIF, PNG, WEBP, AVIF and PSD input; ZIP, PDF & CBZ archives.",
         featBatch: "Batch Process",
         featBatchDesc: "Process entire folders with one click.",
         filesLabel: "Files",
@@ -293,8 +294,8 @@ const translations = {
         formatPngDesc: "کیفیت بدون افت",
         formatWebpDesc: "مدرن و کم‌حجم",
         formatAvifDesc: "فشرده‌سازی نسل جدید",
-        formatPsdDesc: "لایه‌های فتوشاپ",
         aiEnhance: "افزایش کیفیت هوشمند",
+        aiEnhanceLocked: "قفل شده",
         enhanceEngine: "موتور افزایش کیفیت",
         engineFast: "Fast Clean (پردازنده)",
         engineRealESRGAN: "Real-ESRGAN (گرافیک)",
@@ -311,8 +312,9 @@ const translations = {
         tipWidth: "تغییر عرض تمام صفحات به یک اندازه مشخص با حفظ نسبت ابعاد",
         tipHeight: "حداکثر ارتفاع هر برش (پیش‌فرض ۱۶۰۰۰ پیکسل برای ایمنی WebP و روان بودن مرورگر)",
         tipQuality: "کیفیت فشرده‌سازی خروجی از ۱ تا ۱۰۰. کیفیت ۹۰ تا ۹۵ از نظر بصری با ۱۰۰ یکسان است و حجم فایل را ۳۰ تا ۴۰ درصد کم می‌کند",
-        tipFormat: "انتخاب فرمت خروجی تصویر (JPG, PNG, WebP فشرده، یا PSD لایه‌باز)",
+        tipFormat: "انتخاب فرمت خروجی تصویر (JPG, PNG, WebP فشرده یا AVIF)",
         tipAiEnhance: "ارتقای هوشمند کیفیت با دو موتور: بازسازی و بزرگ‌نمایی ۲ برابر با پردازنده (CPU) یا هوش مصنوعی Real-ESRGAN (GPU)",
+        tipAiEnhanceLocked: "افزایش کیفیت هوشمند در این نسخه قفل شده است. برش‌ها بدون افزایش کیفیت ذخیره می‌شوند.",
         tipNoStitch: "پردازش، ریسایز و واترمارک مجزای فایل‌ها بدون چسباندن آن‌ها در یک نوار بلند وب‌تون",
         tipArchive: "بسته‌بندی خودکار خروجی در قالب فایل فشرده، سند پی‌دی‌اف یا کتاب الکترونیک کمیک",
         tipZip: "فشرده‌سازی خودکار تصاویر خروجی در یک فایل ZIP",
@@ -421,9 +423,9 @@ const translations = {
         featFast: "چسباندن سریع",
         featFastDesc: "چسباندن تصاویر با سرعت بالا و الگوریتم‌های بهینه.",
         featAI: "افزایش کیفیت هوشمند",
-        featAIDesc: "بهبود هوشمند کیفیت برای نتایج واضح‌تر.",
+        featAIDesc: "در موتور برنامه تعبیه شده؛ در این نسخه قفل است.",
         featFormat: "چندفرمتی",
-        featFormatDesc: "پشتیبانی از JPG, JFIF, PNG, WEBP, AVIF, PSD, ZIP, PDF و CBZ.",
+        featFormatDesc: "ورودی JPG, JFIF, PNG, WEBP, AVIF و PSD؛ آرشیو ZIP, PDF و CBZ.",
         featBatch: "پردازش گروهی",
         featBatchDesc: "پردازش کل پوشه‌ها با یک کلیک.",
         filesLabel: "فایل‌ها",
@@ -2338,6 +2340,8 @@ window.renderGPUInfo = renderGPUInfo;
 
 async function autoDetectGPU() {
     const btn = document.getElementById('btn-detect-gpu');
+    // The AI enhancement panel is locked in this build.
+    if (btn && btn.disabled) return;
     if (btn) btn.classList.add('loading');
 
     try {
@@ -2416,7 +2420,7 @@ function updateSettings() {
         zip_checked: document.getElementById('is-zip').checked,
         pdf_checked: document.getElementById('is-pdf').checked,
         cbz_checked: document.getElementById('is-cbz').checked,
-        enhance_checked: document.getElementById('enhance-quality').checked,
+        enhance_checked: false,
         enhance_engine: document.getElementById('enhance-engine-select')?.value || 'fast',
         no_stitch_checked: document.getElementById('no-stitch').checked,
         selected_tab: document.querySelector('.tab-content.active')?.id || 'process',
@@ -2615,8 +2619,7 @@ const FORMAT_DESC_KEYS = {
     JPG: 'formatJpgDesc',
     PNG: 'formatPngDesc',
     WEBP: 'formatWebpDesc',
-    AVIF: 'formatAvifDesc',
-    PSD: 'formatPsdDesc'
+    AVIF: 'formatAvifDesc'
 };
 
 function getFormatWrap() {
@@ -2716,6 +2719,8 @@ function selectFormat(value) {
     const wrap = getFormatWrap();
     if (!wrap) return;
     const select = wrap.querySelector('#format-select');
+    // PSD output was removed; never let a stale job or preset select it.
+    if (!Array.from(select.options).some(o => o.value === value)) value = 'JPG';
     if (select.value !== value) {
         select.value = value;
         select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -2885,7 +2890,9 @@ function applyPresetValues(values) {
             if (f.type === 'check') {
                 el.checked = !!values[f.key];
             } else if (f.key === 'save_format') {
-                el.value = (values[f.key] || f.def || 'JPG').toUpperCase();
+                // PSD output was removed; old presets fall back to JPG.
+                const fmt = (values[f.key] || f.def || 'JPG').toUpperCase();
+                el.value = fmt === 'PSD' ? 'JPG' : fmt;
             } else {
                 el.value = values[f.key];
             }
@@ -2898,6 +2905,9 @@ function applyPresetValues(values) {
             else el.value = f.def !== undefined ? f.def : '';
         }
     });
+    // AI enhancement is locked in this build; presets must not switch it on.
+    const enhanceEl = document.getElementById('enhance-quality');
+    if (enhanceEl) enhanceEl.checked = false;
     if (typeof syncFormatDropdown === 'function') syncFormatDropdown();
     if (typeof refreshSaveLocationState === 'function') refreshSaveLocationState();
     if (typeof toggleWatermarkOptions === 'function') toggleWatermarkOptions();

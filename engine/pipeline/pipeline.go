@@ -111,6 +111,11 @@ type PipelineOptions struct {
 }
 
 func ProcessBatchNoStitch(images []string, savePath string, opts PipelineOptions) (result string, err error) {
+	// PSD output was removed from the app; old settings and callers fall back
+	// to JPG instead of writing a format the UI no longer lists.
+	if strings.EqualFold(opts.SaveFormat, "psd") {
+		opts.SaveFormat = "JPG"
+	}
 	savePath, err = slicing.ReserveOutputDir(savePath)
 	if err != nil {
 		return "", err
@@ -351,6 +356,10 @@ func ProcessBatchNoStitch(images []string, savePath string, opts PipelineOptions
 
 // MergerImages executes the full image stitching/slicing or no-stitch pipeline for a folder.
 func MergerImages(inputFolder string, opts PipelineOptions) (string, error) {
+	// PSD output was removed from the app; treat the legacy value as JPG.
+	if strings.EqualFold(opts.SaveFormat, "psd") {
+		opts.SaveFormat = "JPG"
+	}
 	if opts.Controller != nil {
 		if err := opts.Controller.CheckState(); err != nil {
 			return "", err

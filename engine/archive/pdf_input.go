@@ -1,6 +1,7 @@
 package archive
 
 import (
+	"bufio"
 	"fmt"
 	"image"
 	"image/png"
@@ -366,17 +367,34 @@ func (d *pdfInput) embeddedImage(obj references.FPDF_PAGEOBJECT) (image.Image, e
 		return nil, fmt.Errorf("invalid PDF bitmap buffer")
 	}
 	img := image.NewNRGBA(image.Rect(0, 0, w.Width, h.Height))
+	src := buffer.Buffer
+	isBGRA := int(format.Format) == 4
+	// Work a row at a time so the stride and the destination offset are
+	// computed once per row instead of once per pixel.
 	for y := 0; y < h.Height; y++ {
-		for x := 0; x < w.Width; x++ {
-			src, dst := y*stride.Stride+x*channels, y*img.Stride+x*4
-			if channels == 1 {
-				img.Pix[dst], img.Pix[dst+1], img.Pix[dst+2] = buffer.Buffer[src], buffer.Buffer[src], buffer.Buffer[src]
-			} else {
-				img.Pix[dst], img.Pix[dst+1], img.Pix[dst+2] = buffer.Buffer[src+2], buffer.Buffer[src+1], buffer.Buffer[src]
+		srcRow := src[y*stride.Stride:]
+		dstRow := img.Pix[y*img.Stride:]
+		switch channels {
+		case 1:
+			for x := 0; x < w.Width; x++ {
+				v := srcRow[x]
+				d := x * 4
+				dstRow[d], dstRow[d+1], dstRow[d+2], dstRow[d+3] = v, v, v, 255
 			}
-			img.Pix[dst+3] = 255
-			if int(format.Format) == 4 {
-				img.Pix[dst+3] = buffer.Buffer[src+3]
+		case 3:
+			for x := 0; x < w.Width; x++ {
+				s := x * 3
+				d := x * 4
+				dstRow[d], dstRow[d+1], dstRow[d+2], dstRow[d+3] = srcRow[s+2], srcRow[s+1], srcRow[s], 255
+			}
+		default:
+			for x := 0; x < w.Width; x++ {
+				s := x * 4
+				d := x * 4
+				dstRow[d], dstRow[d+1], dstRow[d+2], dstRow[d+3] = srcRow[s+2], srcRow[s+1], srcRow[s], 255
+				if isBGRA {
+					dstRow[d+3] = srcRow[s+3]
+				}
 			}
 		}
 	}
@@ -388,11 +406,19 @@ func writePDFPNG(path string, img image.Image, total *int64) error {
 	if err != nil {
 		return err
 	}
-	encodeErr := png.Encode(f, img)
+	// Extracted pages are intermediate files that feed straight back into the
+	// decoder, so trade a little disk space for a much faster encode.
+	buf := bufio.NewWriterSize(f, 256*1024)
+	enc := png.Encoder{CompressionLevel: png.BestSpeed}
+	encodeErr := enc.Encode(buf, img)
+	flushErr := buf.Flush()
 	info, statErr := f.Stat()
 	closeErr := f.Close()
 	if encodeErr != nil {
 		return encodeErr
+	}
+	if flushErr != nil {
+		return flushErr
 	}
 	if statErr != nil {
 		return statErr

@@ -326,6 +326,9 @@ html[data-platform="mobile"] .tab-indicator {
     top: 3px;
     bottom: 3px;
     border-radius: 9px;
+    /* The pill slides and resizes on every tab tap. Keeping it on its own
+       layer avoids repainting the whole sticky bar mid-transition. */
+    will-change: transform, width;
     transition:
         transform 0.16s cubic-bezier(0.2, 0, 0, 1),
         width 0.16s cubic-bezier(0.2, 0, 0, 1);

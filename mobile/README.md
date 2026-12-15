@@ -61,8 +61,8 @@ app whose signing certificate changed. Without the properties file,
 ## Release
 
 The app version is the `versionName` in `mobile/android/app/build.gradle.kts`
-(currently `0.1.0`, `versionCode` 1). Releases use SemVer tags such as
-`v0.1.0`, matching the desktop project's release conventions.
+(currently `0.1.1`, `versionCode` 2). Releases use SemVer tags such as
+`v0.1.1`, matching the desktop project's release conventions.
 
 Pushing a `v*` tag or starting the **Build & Release Android** workflow from the
 Actions tab runs `.github/workflows/android-release.yml`. It runs `go vet` and
@@ -112,6 +112,11 @@ take the process down; the desktop keeps its 300 MP default.
 
 ## AI enhancement
 
+> **Locked in this release.** The AI Enhance control is shown disabled and the
+> engine ignores any enhancement request, so every job exports unenhanced
+> slices. The binaries, models and detection below are still built and shipped
+> so a future release can re-enable the feature without reworking the app.
+
 The Real-ESRGAN engine is built from
 [xinntao/Real-ESRGAN-ncnn-vulkan](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan)
 at `37026f4`, with NCNN at `6125c9f` and libwebp at `8ea8156`. Release builds
@@ -145,8 +150,9 @@ loadable on 16 KB-page devices.
 
 ## What is not the same as desktop
 
-- **AI enhancement** is offered only on devices that pass the Vulkan and memory
-  check above; the rest always use the fast CPU engine.
+- **AI enhancement** is locked in this release: the control is disabled and
+  jobs always use the unenhanced path. The engine still contains the CPU and
+  Real-ESRGAN paths described above.
 - **Window controls**: minimise/maximise/close are no-ops; the title bar shows
   the app name only.
 - **Drag and drop** has no phone equivalent; the folder picker replaces it.

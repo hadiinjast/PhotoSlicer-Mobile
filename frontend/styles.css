@@ -3717,6 +3717,72 @@ select:focus {
         inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
+/* Locked option: visibly faded and inert. Hover and focus effects are
+   suppressed so the tile never looks clickable. */
+.checkbox-group.is-locked {
+    opacity: 0.48;
+}
+
+.checkbox-group.is-locked label,
+.checkbox-group.is-locked:hover label,
+.checkbox-group.is-locked:focus-within label {
+    cursor: not-allowed;
+    transform: none;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0.18));
+    border-color: var(--glass-border);
+    color: var(--text-secondary);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.03),
+        inset 0 -1px 1px rgba(0, 0, 0, 0.15);
+}
+
+.checkbox-group.is-locked:hover label::after {
+    left: -100%;
+}
+
+.checkbox-group.is-locked:hover label svg {
+    opacity: 0.55;
+    transform: none;
+}
+
+.checkbox-group.is-locked input:checked + label::before {
+    opacity: 0;
+}
+
+.option-lock-badge {
+    position: relative;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 9999px;
+    font-size: 0.55rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted, #94a3b8);
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    pointer-events: none;
+    white-space: nowrap;
+}
+
+/* The locked option tile is narrow, so its badge sits in the corner instead of
+   taking a slot in the centred label row. */
+.checkbox-group .option-lock-badge {
+    position: absolute;
+    top: 3px;
+    right: 5px;
+    z-index: 3;
+    padding: 1px 5px;
+    font-size: 0.48rem;
+}
+
+[dir="rtl"] .checkbox-group .option-lock-badge {
+    right: auto;
+    left: 5px;
+}
+
 /* ============================================
    EXPORT FORMAT — connected segmented selector
    (ZIP / PDF / CBZ are mutually exclusive, so
@@ -7376,4 +7442,21 @@ body.is-maximised .win-icon-restore {
     border-radius: var(--window-radius);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
     pointer-events: none;
+}
+
+/* ============================================
+   REDUCED MOTION
+   The sheets animate the glass, the tab pill and the progress bar. A user who
+   asks the system to reduce motion gets the same layout with instant state
+   changes instead.
+   ============================================ */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+        scroll-behavior: auto !important;
+    }
 }

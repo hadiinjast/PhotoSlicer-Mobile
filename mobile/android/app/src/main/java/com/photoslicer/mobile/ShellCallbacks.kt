@@ -14,6 +14,7 @@ import android.os.ParcelFileDescriptor
 import android.webkit.WebView
 import com.photoslicer.gobridge.bridge.Callbacks
 import org.json.JSONObject
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -196,9 +197,13 @@ class ShellCallbacks(private val activity: MainActivity) : Callbacks {
                     bitmap.eraseColor(Color.WHITE)
                     val matrix = Matrix().apply { setScale(scale, scale) }
                     page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    FileOutputStream(outputPath).use { output ->
-                        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, PDF_JPEG_QUALITY, output)) {
-                            throw IOException("PDF page could not be encoded")
+                    FileOutputStream(outputPath).use { raw ->
+                        // JPEG compression emits many small writes; buffering
+                        // them keeps page extraction off the disk's critical path.
+                        BufferedOutputStream(raw, 256 * 1024).use { output ->
+                            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, PDF_JPEG_QUALITY, output)) {
+                                throw IOException("PDF page could not be encoded")
+                            }
                         }
                     }
                 } finally {

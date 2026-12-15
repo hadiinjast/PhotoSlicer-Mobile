@@ -94,8 +94,16 @@ func outputPathTaken(stem string) bool {
 	return false
 }
 
+func (m SlicerOptions) normalizedFormat() SlicerOptions {
+	if strings.EqualFold(m.SaveFormat, "psd") {
+		m.SaveFormat = "JPG"
+	}
+	return m
+}
+
 // Slicer segments a tall composite image into slices and packages them into folders/archives.
 func Slicer(img image.Image, opts SlicerOptions) (result string, err error) {
+	opts = opts.normalizedFormat()
 	if opts.OutputBase == "" {
 		opts.OutputBase = "./Results"
 	}

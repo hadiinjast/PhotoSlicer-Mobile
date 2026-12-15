@@ -214,15 +214,14 @@ jobs:
 
             # 🚀 فوتو اسلایسر اندروید نسخه ${{ env.CLEAN_VERSION }}
 
-            **اولین نسخه اندروید PhotoSlicer منتشر شد!** همان موتور تصویر سریع Go که روی دسکتاپ اجرا می‌شود، این بار روی گوشی شما و کاملاً آفلاین: چسباندن عمودی صفحات، برش هوشمند بدون قطع کردن حباب‌های دیالوگ، تغییر اندازه، واترمارک، بهبود کیفیت با CPU یا Real-ESRGAN، صف پردازش و خروجی تصویری و آرشیو.
+            **نسخه ${{ env.CLEAN_VERSION }} با تمرکز بر سرعت و سادگی منتشر شد.** خروجی PSD حذف شد، گزینه افزایش کیفیت هوشمند در این نسخه قفل است و پردازش PDF و پاسخ‌دهی رابط کاربری سریع‌تر شده است.
 
-            ### 🌟 ویژگی‌های کلیدی
-            * **موتور بومی Go:** چسباندن و برش سریع چندنخی با تشخیص هوشمند نقاط برش در فاصله‌های خالی.
-            * **فرمت‌های گسترده:** ورودی JPG، JFIF، PNG، WEBP، AVIF، PSD، PDF، ZIP و CBZ؛ خروجی JPG، PNG، WEBP، PSD و آرشیوهای ZIP/PDF/CBZ.
-            * **بهبود کیفیت دوگانه:** حالت سریع CPU روی همه دستگاه‌ها؛ Real-ESRGAN با Vulkan روی دستگاه‌های پشتیبانی‌شده.
-            * **پردازش دسته‌ای و صف:** چند فصل یا فایل را با تنظیمات جداگانه پشت سر هم پردازش کنید و در پس‌زمینه با اعلان پیشرفت ادامه دهید.
-            * **رابط کاربری کامل:** واترمارک هوشمند، پریست‌ها، قالب نام‌گذاری، شش تم نئونی و رابط دوزبانه فارسی/انگلیسی.
-            * **بهینه‌سازی برای گوشی:** محدودیت‌های حافظه و کارگرها بر اساس رم دستگاه تنظیم می‌شوند.
+            ### 🌟 تغییرات این نسخه
+            * **حذف خروجی PSD:** فرمت‌های خروجی اکنون JPG، PNG، WEBP و AVIF هستند؛ ورودی PSD همچنان پشتیبانی می‌شود.
+            * **قفل شدن افزایش کیفیت هوشمند:** گزینه AI Enhance به‌صورت محو و غیرفعال نمایش داده می‌شود و پردازش‌ها بدون افزایش کیفیت انجام می‌شوند.
+            * **پردازش سریع‌تر PDF:** استخراج صفحات PDF، تبدیل پیکسل‌ها و کدگذاری تصاویر میانی بهینه شد.
+            * **رابط روان‌تر:** انیمیشن‌ها و پاسخ‌دهی رابط کاربری روی گوشی بهبود یافت و حالت «کاهش حرکت» سیستم پشتیبانی می‌شود.
+            * **قابلیت‌های قبلی:** چسباندن و برش هوشمند، واترمارک، صف پردازش، پریست‌ها، شش تم نئونی و رابط دوزبانه فارسی/انگلیسی.
 
             ### 📥 دانلود و نصب
             * فایل `PhotoSlicer-${{ env.RELEASE_TAG }}-Android.apk` را از پیوست‌های همین Release دانلود کنید.
@@ -237,15 +236,14 @@ jobs:
 
             # 🚀 PhotoSlicer for Android v${{ env.CLEAN_VERSION }}
 
-            **The first Android release of PhotoSlicer is here!** The same fast Go image engine from the desktop app now runs on your phone, fully offline: vertical stitching, smart content-aware slicing that avoids speech bubbles, resizing, watermarking, CPU or Real-ESRGAN enhancement, queue processing and image/archive exports.
+            **Version ${{ env.CLEAN_VERSION }} focuses on speed and simplicity.** PSD output is gone, AI Enhance is locked in this build, and PDF handling plus UI response are faster.
 
             ### 🌟 What's New
-            * **Native Go engine:** fast multi-threaded stitching and slicing with intelligent cut-point detection in gutters and whitespace.
-            * **Broad format support:** input from JPG, JFIF, PNG, WEBP, AVIF, PSD, PDF, ZIP and CBZ; output to JPG, PNG, WEBP, PSD and ZIP/PDF/CBZ archives.
-            * **Dual-engine enhancement:** Fast Clean CPU enhancement on every device; Real-ESRGAN Vulkan AI upscaling where the GPU and memory pass the hardware check.
-            * **Batch, queue and background jobs:** process chapters or files one after another with per-job settings and a foreground progress notification.
-            * **Full mobile UI:** smart watermark placement, presets, filename templates, six neon themes, and instant English/Persian switching.
-            * **Phone-aware budgets:** stitch canvas, workers and memory limits adapt to the device's RAM.
+            * **PSD export removed:** output is now JPG, PNG, WEBP or AVIF; PSD files are still accepted as input.
+            * **AI Enhance locked:** the control is shown faded and disabled, and jobs always export unenhanced slices.
+            * **Faster PDF processing:** page extraction, pixel conversion and intermediate image encoding were optimized.
+            * **Smoother UI:** tab and control transitions were tuned for phones, and the system reduce-motion preference is honored.
+            * **Kept from before:** smart stitching and slicing, watermarking, job queue, presets, six neon themes, and instant English/Persian switching.
 
             ### 📥 Downloads & Installation
             * Download `PhotoSlicer-${{ env.RELEASE_TAG }}-Android.apk` from the assets below.

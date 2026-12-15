@@ -281,9 +281,12 @@ class MainActivity : Activity() {
 
     // Real-ESRGAN reads its models as ordinary files, so the copies that ship
     // in the APK are written out once per app version and read from there.
+    // AI enhancement is locked in this build, so skip the first-launch copy
+    // until a release flips AI_ENHANCE_ENABLED back on.
     private fun prepareEnhancerModels(): String {
         val target = File(filesDir, "enhancer-models")
         target.mkdirs()
+        if (!AI_ENHANCE_ENABLED) return target.absolutePath
         val marker = File(target, "version")
         if (marker.isFile && marker.readText().trim() == BuildConfig.VERSION_NAME) {
             return target.absolutePath
@@ -461,6 +464,9 @@ class MainActivity : Activity() {
         private const val NOTIFICATIONS_REQUEST = 2
         private const val JOB_POLL_MS = 1500L
         private const val PAGE_WAIT_SECONDS = 15L
+        // The AI Enhance control is locked in this release. The engine binaries
+        // still ship, but models are not deployed and jobs never enhance.
+        private const val AI_ENHANCE_ENABLED = false
         private const val BACKGROUND = 0xFF02030A.toInt()
     }
 }

@@ -340,3 +340,11 @@ func TestFindSafeCutPointsRGBAMatchesGenericPath(t *testing.T) {
 	}
 }
 
+func TestSlicerNormalizesRemovedPSDOutput(t *testing.T) {
+	if got := (SlicerOptions{SaveFormat: "psd"}).normalizedFormat().SaveFormat; got != "JPG" {
+		t.Fatalf("PSD output should fall back to JPG, got %q", got)
+	}
+	if got := (SlicerOptions{SaveFormat: "PNG"}).normalizedFormat().SaveFormat; got != "PNG" {
+		t.Fatalf("supported format should be preserved, got %q", got)
+	}
+}

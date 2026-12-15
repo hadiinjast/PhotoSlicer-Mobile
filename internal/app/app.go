@@ -656,11 +656,16 @@ func (a *App) applySettingsToDOM(settings map[string]interface{}) {
 			setVal('width-input', s.width || 800);
 			setVal('height-input', s.height_limit || 16000);
 			setVal('quality-input', s.save_quality || 95);
-			setVal('format-select', (s.save_format || 'JPG').toUpperCase());
+			var savedFormat = (s.save_format || 'JPG').toUpperCase();
+			// PSD output was removed; an old settings file falls back to JPG.
+			if (savedFormat === 'PSD') savedFormat = 'JPG';
+			setVal('format-select', savedFormat);
 			setChecked('is-zip', s.zip_checked);
 			setChecked('is-pdf', s.pdf_checked);
 			setChecked('is-cbz', s.cbz_checked);
-			setChecked('enhance-quality', s.enhance_checked);
+			// AI enhancement is locked in this build, so a saved setting can
+			// never re-enable it in the UI.
+			setChecked('enhance-quality', false);
 			setChecked('no-stitch', s.no_stitch_checked);
 			setVal('save-location-input', s.save_location || '');
 			setChecked('save-next-to-source', s.save_next_to_source);
@@ -1281,7 +1286,8 @@ func (a *App) runJob(params map[string]interface{}, inQueue bool) queue.Result {
 	isZip, _ := params["zip_checked"].(bool)
 	isPdf, _ := params["pdf_checked"].(bool)
 	isCbz, _ := params["cbz_checked"].(bool)
-	isEnhance, _ := params["enhance_checked"].(bool)
+	// AI enhancement is locked in this build: ignore any client request for it.
+	isEnhance := false
 	enhanceEngine, _ := params["enhance_engine"].(string)
 	if enhanceEngine == "" {
 		enhanceEngine = "fast"
@@ -1323,7 +1329,7 @@ func (a *App) runJob(params map[string]interface{}, inQueue bool) queue.Result {
 		threadCount = 64
 	}
 	switch strings.ToUpper(saveFormat) {
-	case "PNG", "WEBP", "AVIF", "PSD":
+	case "PNG", "WEBP", "AVIF":
 		saveFormat = strings.ToUpper(saveFormat)
 	default:
 		saveFormat = "JPG"
