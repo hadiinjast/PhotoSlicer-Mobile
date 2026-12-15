@@ -1,13 +1,35 @@
-// This file is generated dynamically by PhotoSlicer on startup to prevent theme/language flash.
+// Runs before the stylesheets and the page body, so the first painted frame is
+// already in the stored language instead of the markup's English defaults.
 (function() {
     var theme = "blue";
     var customThemeColor = "";
     var lang = "fa";
+
+    // The language switch writes its choice here, which is readable while the
+    // document is still parsing. The engine's settings arrive much later.
+    try {
+        var storedLang = window.localStorage.getItem('photoslicer.language');
+        if (storedLang === 'fa' || storedLang === 'en') {
+            lang = storedLang;
+        }
+    } catch (error) {
+        // Storage can be unavailable in a private window; Persian is the default.
+    }
+
     var dir = (lang === 'fa') ? 'rtl' : 'ltr';
 
     // Apply layout direction immediately to documentElement
     document.documentElement.setAttribute('dir', dir);
     document.documentElement.setAttribute('lang', lang);
+    window.__BOOT_LANG__ = lang;
+
+    // The markup is English until script.js translates it at the end of its
+    // parse. Text is kept unseen for that one parse so no English frame is
+    // painted; the timeout is the safety net if a script never finishes.
+    document.documentElement.setAttribute('data-booting', '');
+    window.setTimeout(function() {
+        document.documentElement.removeAttribute('data-booting');
+    }, 1500);
 
     // Apply theme immediately to documentElement
     if (customThemeColor) {

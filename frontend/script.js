@@ -569,6 +569,12 @@ function toggleLanguage() {
 function setLanguage(lang) {
     currentLang = lang;
     document.documentElement.lang = lang;
+    // theme-preload.js reads this on the next launch, before the engine boots.
+    try {
+        window.localStorage.setItem('photoslicer.language', lang);
+    } catch (error) {
+        // Storage can be unavailable; the engine's saved settings still apply.
+    }
     const texts = translations[lang];
     if (!texts) return;
 
@@ -678,6 +684,42 @@ function setLanguage(lang) {
     if (typeof renderUpdateUI === 'function') {
         renderUpdateUI();
     }
+}
+
+// The first paint happens while the engine is still starting, so its settings
+// are not here yet. This translates only what the markup already holds and
+// leaves the runtime-built parts (queue, presets, format menu) to the full
+// setLanguage() the engine's boot will call a moment later.
+function applyBootLanguage(lang) {
+    const texts = translations[lang];
+    if (!texts) return;
+    currentLang = lang;
+    document.documentElement.lang = lang;
+
+    const dir = lang === 'fa' ? 'rtl' : 'ltr';
+    document.documentElement.setAttribute('dir', dir);
+    document.body.setAttribute('dir', dir);
+
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (texts[key]) el.textContent = texts[key];
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+        const key = el.getAttribute('data-i18n-placeholder');
+        if (texts[key]) el.placeholder = texts[key];
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach(el => {
+        const key = el.getAttribute('data-i18n-title');
+        if (texts[key]) el.title = texts[key];
+    });
+
+    const langIcon = document.getElementById('lang-icon');
+    if (langIcon) langIcon.textContent = lang === 'fa' ? 'EN' : 'FA';
+
+    const startBtn = document.getElementById('start-button');
+    updateStartButtonText(startBtn ? (startBtn.dataset.state || 'idle') : 'idle', lang);
+    updateTitlebarSection();
+    renderTitlebarStatus();
 }
 
 // With nothing typed in the path field, the Workspace start button runs the
@@ -4626,3 +4668,12 @@ function updateQueueInfo(current, total, file, eta) {
 window.onQueueChanged = onQueueChanged;
 window.updateQueueProgress = updateQueueProgress;
 window.updateQueueInfo = updateQueueInfo;
+
+// The engine starts behind the page, so the saved settings can arrive a second
+// after the page is parsed. Translate the markup with the language theme-preload
+// already chose, before its text is shown, instead of waiting for that boot.
+try {
+    applyBootLanguage(window.__BOOT_LANG__ || 'fa');
+} finally {
+    document.documentElement.removeAttribute('data-booting');
+}
