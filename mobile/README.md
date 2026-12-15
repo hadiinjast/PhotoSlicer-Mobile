@@ -41,6 +41,22 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
 to `arm64-v8a` and `armeabi-v7a`; an x86_64 emulator needs a temporary
 `x86_64` filter, and cannot run the real upscaler (see below).
 
+`assembleDebug` signs with the throwaway Android Debug key and sets
+`android:debuggable`, which is why Play Protect and the vendor installers warn
+about the APK. For a device build, create `mobile/android/keystore.properties`
+(ignored by git) and run `assembleRelease`:
+
+```properties
+storeFile=photoslicer.jks
+storePassword=changeit
+keyAlias=photoslicer
+keyPassword=changeit
+```
+
+Keep the same key for later versions: Android refuses to update an installed
+app whose signing certificate changed. Without the properties file,
+`assembleRelease` builds an unsigned APK.
+
 ## Where the app keeps its files
 
 | What | Where |
