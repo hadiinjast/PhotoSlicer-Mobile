@@ -128,9 +128,7 @@ const translations = {
         queueChipBanner: "Banner",
         queueChipNoStitch: "No stitch",
         openFolder: "Open Folder",
-        proTool: "Professional Manhwa Tool",
         desc: "Optimized for high-speed image stitching and editing workflow. Designed for efficiency.",
-        dev: "Dev:",
         aboutDevelopers: "Developers",
         roleDeveloper: "Developer",
         roleMobileDeveloper: "Mobile Developer",
@@ -407,9 +405,7 @@ const translations = {
         queueChipBanner: "بنر",
         queueChipNoStitch: "بدون چسباندن",
         openFolder: "باز کردن پوشه",
-        proTool: "ابزار حرفه‌ای مانهوا و کمیک",
         desc: "بهینه‌سازی شده برای سرعت بالا در چسباندن و ویرایش تصاویر. طراحی شده برای کارایی.",
-        dev: "توسعه‌دهنده:",
         aboutDevelopers: "توسعه‌دهندگان",
         roleDeveloper: "توسعه‌دهنده",
         roleMobileDeveloper: "توسعه‌دهنده موبایل",
@@ -3988,9 +3984,6 @@ function applyAppVersion(version) {
         }
     }
 
-    document.querySelectorAll('.about-version-badge').forEach(el => {
-        el.textContent = vStr;
-    });
     const statVal = document.querySelector('.about-stat-value');
     if (statVal) {
         statVal.textContent = String(v).replace(/^v/, '');

@@ -1114,9 +1114,9 @@ html[data-platform="mobile"] .tabs {
     backface-visibility: hidden;
 }
 
-/* Nothing loops on a phone. The busy dots, the step halo, the scan line and
-   the about glow each repainted more than they occupy and kept the
-   compositor and CPU awake while the screen sat still. */
+/* Nothing loops on a phone. The busy dots, the step halo and the scan line
+   each repainted more than they occupy and kept the compositor and CPU awake
+   while the screen sat still. */
 html[data-platform="mobile"] body.is-processing .status::before,
 html[data-platform="mobile"] [data-state="processing"] #status::before,
 html[data-platform="mobile"] [data-state="paused"] #status::before,
@@ -1124,7 +1124,6 @@ html[data-platform="mobile"] body.is-processing .activity-item.is-run .activity-
 html[data-platform="mobile"] body.is-processing .step.active .step-dot::before,
 html[data-platform="mobile"] body.is-processing .step-line.current::before,
 html[data-platform="mobile"] .status-pill[data-state="processing"] .status-dot,
-html[data-platform="mobile"] .about-img-glow,
 html[data-platform="mobile"] .version-badge.has-update::after,
 html[data-platform="mobile"] .version-badge .update-badge-icon,
 html[data-platform="mobile"] .version-badge .update-pulse-ring,
