@@ -8,3 +8,6 @@ app/libs/*.jar
 .idea/
 captures/
 .kotlin/
+keystore.properties
+*.jks
+*.keystore
