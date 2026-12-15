@@ -4030,6 +4030,10 @@ function applyAppVersion(version) {
     if (statVal) {
         statVal.textContent = String(v).replace(/^v/, '');
     }
+    if (document.documentElement.getAttribute('data-platform') === 'mobile') {
+        const stats = document.querySelectorAll('.about-stat-value');
+        if (stats[1]) stats[1].textContent = 'Go + WebView';
+    }
 }
 window.applyAppVersion = applyAppVersion;
 

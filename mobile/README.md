@@ -58,6 +58,31 @@ Keep the same key for later versions: Android refuses to update an installed
 app whose signing certificate changed. Without the properties file,
 `assembleRelease` builds an unsigned APK.
 
+## Release
+
+The app version is the `versionName` in `mobile/android/app/build.gradle.kts`
+(currently `0.1.0`, `versionCode` 1). Releases use SemVer tags such as
+`v0.1.0`, matching the desktop project's release conventions.
+
+Pushing a `v*` tag or starting the **Build & Release Android** workflow from the
+Actions tab runs `.github/workflows/android-release.yml`. It runs `go vet` and
+the race-enabled Go tests, builds the bridge AAR with `gomobile`, builds a
+signed release APK, verifies the signature, and publishes a GitHub Release
+with `PhotoSlicer-<tag>-Android.apk`. Manual runs can build without publishing
+or create a draft release.
+
+Signing credentials come from repository Actions secrets:
+
+| Secret | Meaning |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | Base64 of the `.jks` release keystore |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_ALIAS` | Key alias (defaults to `photoslicer`) |
+| `ANDROID_KEY_PASSWORD` | Key password (defaults to the keystore password) |
+
+The keystore and `keystore.properties` stay untracked and are never committed.
+Back up the keystore: every future APK update must be signed with the same key.
+
 ## Where the app keeps its files
 
 | What | Where |

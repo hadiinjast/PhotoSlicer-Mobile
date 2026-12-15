@@ -1,0 +1,251 @@
+name: Build & Release Android
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: 'Create Release on GitHub'
+        type: boolean
+        required: true
+        default: true
+      draft:
+        description: 'Create Release as Draft'
+        type: boolean
+        required: false
+        default: true
+      version_tag:
+        description: 'Release Tag Version (leave blank to use build.gradle.kts)'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+env:
+  ANDROID_API: 36
+  BUILD_TOOLS: 36.0.0
+  NDK_VERSION: 27.0.12077973
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platform-tools" "platforms;android-${ANDROID_API}" "build-tools;${BUILD_TOOLS}" "ndk;${NDK_VERSION}"
+
+      - name: Run Go Vet
+        run: go vet ./...
+
+      - name: Run Go Tests
+        env:
+          CGO_ENABLED: '1'
+        run: go test -v -race ./...
+
+      - name: Build Go Bridge
+        env:
+          CGO_LDFLAGS: '-O2 -Wl,-z,max-page-size=16384'
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/${NDK_VERSION}"
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          "$(go env GOPATH)/bin/gomobile" init
+          mkdir -p mobile/android/app/libs
+          "$(go env GOPATH)/bin/gomobile" bind \
+            -target=android/arm,android/arm64 \
+            -androidapi 26 \
+            -javapkg=com.photoslicer.gobridge \
+            -o mobile/android/app/libs/bridge.aar \
+            ./mobile/bridge
+
+      - name: Determine Application Version
+        shell: bash
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ] && [ -n "${{ github.ref_name }}" ]; then
+            TAG="${{ github.ref_name }}"
+          elif [ -n "${{ inputs.version_tag }}" ]; then
+            TAG="${{ inputs.version_tag }}"
+          else
+            VER=$(grep -E '^[[:space:]]*versionName[[:space:]]*=' mobile/android/app/build.gradle.kts \
+              | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+            TAG="v$VER"
+          fi
+          if [[ "$TAG" != v* ]] && [[ "$TAG" != V* ]]; then
+            TAG="v$TAG"
+          fi
+          CLEAN_VER="${TAG#v}"
+          CLEAN_VER="${CLEAN_VER#V}"
+          echo "APP_TAG=$TAG" >> "$GITHUB_ENV"
+          echo "APP_VERSION=$CLEAN_VER" >> "$GITHUB_ENV"
+
+      - name: Set up Release Signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not configured; a release APK must be signed."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > mobile/android/photoslicer-release.jks
+          {
+            echo "storeFile=photoslicer-release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=${KEY_ALIAS:-photoslicer}"
+            echo "keyPassword=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+          } > mobile/android/keystore.properties
+
+      - name: Build Release APK
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Verify and Package APK
+        run: |
+          set -euo pipefail
+          APK="mobile/android/app/build/outputs/apk/release/app-release.apk"
+          BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/${BUILD_TOOLS}"
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$APK"
+          "$BUILD_TOOLS_DIR/aapt2" dump badging "$APK" \
+            | grep -E '^(package|sdkVersion|targetSdkVersion|native-code|application-label):'
+          mkdir -p dist
+          ASSET="PhotoSlicer-${{ env.APP_TAG }}-Android.apk"
+          cp "$APK" "dist/$ASSET"
+          sha256sum "dist/$ASSET"
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhotoSlicer-Android
+          path: dist/PhotoSlicer-*-Android.apk
+
+  release:
+    name: Create GitHub Release
+    if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.create_release)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Download Build Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: PhotoSlicer-Android
+          path: release_assets
+
+      - name: Prepare Release Variables
+        shell: bash
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ] && [ -n "${{ github.ref_name }}" ]; then
+            TAG="${{ github.ref_name }}"
+          elif [ -n "${{ inputs.version_tag }}" ]; then
+            TAG="${{ inputs.version_tag }}"
+          else
+            VER=$(grep -E '^[[:space:]]*versionName[[:space:]]*=' mobile/android/app/build.gradle.kts \
+              | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+            TAG="v$VER"
+          fi
+          if [[ "$TAG" != v* ]] && [[ "$TAG" != V* ]]; then
+            TAG="v$TAG"
+          fi
+          CLEAN_VER="${TAG#v}"
+          CLEAN_VER="${CLEAN_VER#V}"
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+          echo "CLEAN_VERSION=$CLEAN_VER" >> "$GITHUB_ENV"
+          echo "RELEASE_TITLE=Version $CLEAN_VER" >> "$GITHUB_ENV"
+
+          IS_DRAFT="true"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.draft }}" = "false" ]; then
+            IS_DRAFT="false"
+          fi
+          if [ "${{ github.event_name }}" = "push" ]; then
+            IS_DRAFT="false"
+          fi
+          echo "IS_DRAFT=$IS_DRAFT" >> "$GITHUB_ENV"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: ${{ env.IS_DRAFT == 'true' }}
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: ${{ env.RELEASE_TITLE }}
+          files: release_assets/PhotoSlicer-*-Android.apk
+          body: |
+            [🇮🇷 **فارسی**](#-فوتو-اسلایسر-اندروید-نسخه-${{ env.CLEAN_VERSION }}) | [🇬🇧 **English**](#-photoslicer-for-android-v${{ env.CLEAN_VERSION }})
+
+            ---
+
+            <div dir="rtl">
+
+            # 🚀 فوتو اسلایسر اندروید نسخه ${{ env.CLEAN_VERSION }}
+
+            **اولین نسخه اندروید PhotoSlicer منتشر شد!** همان موتور تصویر سریع Go که روی دسکتاپ اجرا می‌شود، این بار روی گوشی شما و کاملاً آفلاین: چسباندن عمودی صفحات، برش هوشمند بدون قطع کردن حباب‌های دیالوگ، تغییر اندازه، واترمارک، بهبود کیفیت با CPU یا Real-ESRGAN، صف پردازش و خروجی تصویری و آرشیو.
+
+            ### 🌟 ویژگی‌های کلیدی
+            * **موتور بومی Go:** چسباندن و برش سریع چندنخی با تشخیص هوشمند نقاط برش در فاصله‌های خالی.
+            * **فرمت‌های گسترده:** ورودی JPG، JFIF، PNG، WEBP، AVIF، PSD، PDF، ZIP و CBZ؛ خروجی JPG، PNG، WEBP، PSD و آرشیوهای ZIP/PDF/CBZ.
+            * **بهبود کیفیت دوگانه:** حالت سریع CPU روی همه دستگاه‌ها؛ Real-ESRGAN با Vulkan روی دستگاه‌های پشتیبانی‌شده.
+            * **پردازش دسته‌ای و صف:** چند فصل یا فایل را با تنظیمات جداگانه پشت سر هم پردازش کنید و در پس‌زمینه با اعلان پیشرفت ادامه دهید.
+            * **رابط کاربری کامل:** واترمارک هوشمند، پریست‌ها، قالب نام‌گذاری، شش تم نئونی و رابط دوزبانه فارسی/انگلیسی.
+            * **بهینه‌سازی برای گوشی:** محدودیت‌های حافظه و کارگرها بر اساس رم دستگاه تنظیم می‌شوند.
+
+            ### 📥 دانلود و نصب
+            * فایل `PhotoSlicer-${{ env.RELEASE_TAG }}-Android.apk` را از پیوست‌های همین Release دانلود کنید.
+            * حداقل نسخه اندروید: **۸.۰ (API 26)**؛ معماری‌ها: `arm64-v8a` و `armeabi-v7a`.
+            * پس از نصب، دسترسی **همه فایل‌ها** را برای خواندن پوشه‌های منبع و نوشتن خروجی‌ها فعال کنید.
+            * خروجی‌ها به‌طور پیش‌فرض در `Pictures/PhotoSlicer` ذخیره می‌شوند.
+            * این نسخه با کلید انتشار اختصاصی پروژه امضا شده است؛ برای به‌روزرسانی‌های بعدی نیز از همین مخزن نصب کنید.
+
+            </div>
+
+            ---
+
+            # 🚀 PhotoSlicer for Android v${{ env.CLEAN_VERSION }}
+
+            **The first Android release of PhotoSlicer is here!** The same fast Go image engine from the desktop app now runs on your phone, fully offline: vertical stitching, smart content-aware slicing that avoids speech bubbles, resizing, watermarking, CPU or Real-ESRGAN enhancement, queue processing and image/archive exports.
+
+            ### 🌟 What's New
+            * **Native Go engine:** fast multi-threaded stitching and slicing with intelligent cut-point detection in gutters and whitespace.
+            * **Broad format support:** input from JPG, JFIF, PNG, WEBP, AVIF, PSD, PDF, ZIP and CBZ; output to JPG, PNG, WEBP, PSD and ZIP/PDF/CBZ archives.
+            * **Dual-engine enhancement:** Fast Clean CPU enhancement on every device; Real-ESRGAN Vulkan AI upscaling where the GPU and memory pass the hardware check.
+            * **Batch, queue and background jobs:** process chapters or files one after another with per-job settings and a foreground progress notification.
+            * **Full mobile UI:** smart watermark placement, presets, filename templates, six neon themes, and instant English/Persian switching.
+            * **Phone-aware budgets:** stitch canvas, workers and memory limits adapt to the device's RAM.
+
+            ### 📥 Downloads & Installation
+            * Download `PhotoSlicer-${{ env.RELEASE_TAG }}-Android.apk` from the assets below.
+            * Minimum Android version: **8.0 (API 26)**; architectures: `arm64-v8a` and `armeabi-v7a`.
+            * After installing, grant **all-files access** so PhotoSlicer can read source folders and write results next to them.
+            * Results are saved to `Pictures/PhotoSlicer` by default.
+            * This build is signed with the project's release key; install future updates from this repository to keep them compatible.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
