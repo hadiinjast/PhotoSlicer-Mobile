@@ -2,8 +2,5 @@
 *.html linguist-detectable=false
 *.js linguist-detectable=false
 *.ts linguist-detectable=false
-*.nsi linguist-detectable=false
-*.nsh linguist-detectable=false
-frontend/wailsjs/** text eol=lf
 mobile/android/gradlew text eol=lf
 mobile/android/gradle/wrapper/gradle-wrapper.properties text eol=lf

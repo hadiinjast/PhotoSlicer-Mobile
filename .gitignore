@@ -1,5 +1,4 @@
-# Wails & Go build outputs
-build/bin/
+# Build outputs
 bin/
 *.exe
 *.exe~
@@ -8,10 +7,6 @@ bin/
 *.dylib
 *-res.syso
 *.syso
-
-# Keep bundled AI upscaler binaries in up-model
-!up-model/*.exe
-!up-model/*.dll
 
 # The Android build ships the upscaler as an unpacked executable
 !mobile/android/app/src/main/jniLibs/arm64-v8a/librealesrgan.so
@@ -32,9 +27,6 @@ photoslicer_enhanced_*
 # Frontend build cache (if applicable)
 frontend/dist/
 frontend/node_modules/
-
-# README screenshot tooling
-scripts/screenshot/node_modules/
 
 # Operating System artifacts
 Thumbs.db
@@ -66,5 +58,3 @@ planning/
 docs/
 
 graphify-out/
-
-

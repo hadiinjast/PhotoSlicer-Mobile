@@ -1,16 +1,17 @@
 # PhotoSlicer for Android
 
-The Android build keeps the desktop engine and the desktop web UI. Only the
-shell around them is new:
+This repository holds the Android build of PhotoSlicer:
 
 ```
 mobile/bridge      Go shim that gomobile binds; owns app.App and the Host
 mobile/android     Kotlin shell: WebView, pickers, notifications, packaging
+engine/            Go image, PDF, slicing and enhancement engine
+internal/app       Shared job and queue logic behind the bridge
+frontend/          Web UI synced into the APK
 ```
 
 `frontend/` is compiled into the APK from its single copy at the repository
-root. The Kotlin build does not keep its own copy, so a change to the page is
-visible on both platforms at once.
+root.
 
 ## Build
 
